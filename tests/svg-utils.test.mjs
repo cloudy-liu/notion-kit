@@ -78,6 +78,21 @@ test('normalizeSvgBackground injects opaque white background covering negative v
   assert.ok(adaptive.includes('light-dark(#ffffff, #191919)'));
 });
 
+test('extractMxfileFromSvg extracts decoded <mxfile> XML and falls back safely', () => {
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" content="&lt;mxfile host=&quot;test&quot;&gt;&lt;diagram&gt;abc&lt;/diagram&gt;&lt;/mxfile&gt;"><defs/></svg>';
+  assert.equal(
+    svgUtils.extractMxfileFromSvg(svg),
+    '<mxfile host="test"><diagram>abc</diagram></mxfile>'
+  );
+
+  const rawMx = '<mxfile host="direct"><diagram>xyz</diagram></mxfile>';
+  assert.equal(svgUtils.extractMxfileFromSvg(rawMx), rawMx);
+
+  const plainSvg = '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>';
+  assert.equal(svgUtils.extractMxfileFromSvg(plainSvg), plainSvg);
+});
+
 test('createBlankDiagramSvg produces valid white-bg starter diagram with embedded mxGraphModel', () => {
   const blank = svgUtils.createBlankDiagramSvg({ label: '双击编辑图表', background: 'white' });
   assert.ok(blank.includes('content="&lt;mxfile'));
@@ -96,7 +111,8 @@ test('buildEditorUrl uses full diagrams.net embed mode instead of embedInline', 
   assert.ok(url.includes('proto=json'));
   assert.ok(url.includes('ui=kennedy'));
   assert.ok(url.includes('lang=zh'));
-  assert.ok(url.includes('saveAndExit=1'));
+  assert.ok(url.includes('noSaveBtn=1'));
+  assert.ok(url.includes('noExitBtn=1'));
   assert.ok(!url.includes('embedInline=1'));
 });
 

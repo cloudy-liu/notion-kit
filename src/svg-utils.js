@@ -39,7 +39,8 @@
       spin: '1',
       libraries: '1',
       configure: '1',
-      saveAndExit: '1',
+      noSaveBtn: '1',
+      noExitBtn: '1',
       ui: cfg.ui,
     });
     if (cfg.lang !== 'auto') {
@@ -259,6 +260,39 @@
     return svgText.slice(0, open.index) + updatedOpenTag + body;
   }
 
+  function unescapeXmlAttr(str) {
+    return str
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/&amp;/g, '&');
+  }
+
+  /**
+   * Extract embedded <mxfile>...</mxfile> XML from a draw.io SVG's content attribute.
+   * Falls back to the original text if already an <mxfile> or if no content attribute exists.
+   */
+  function extractMxfileFromSvg(svgText) {
+    if (!svgText || typeof svgText !== 'string') {
+      return '';
+    }
+    const trimmed = svgText.trim();
+    if (/^<\?xml[\s\S]*?<mxfile\b|^<mxfile\b/i.test(trimmed)) {
+      return trimmed;
+    }
+    const open = parseSvgOpenTag(trimmed);
+    if (!open) {
+      return trimmed;
+    }
+    const match = open.tag.match(/\bcontent\s*=\s*"([^"]+)"|\bcontent\s*=\s*'([^']+)'/i);
+    if (!match) {
+      return trimmed;
+    }
+    const decoded = unescapeXmlAttr(match[1] || match[2] || '').trim();
+    return /<mxfile\b/i.test(decoded) ? decoded : trimmed;
+  }
+
   function escapeXmlAttr(str) {
     return str
       .replace(/&/g, '&amp;')
@@ -327,6 +361,7 @@
     decodeSvgDataUri,
     parseSvgDimensions,
     normalizeSvgBackground,
+    extractMxfileFromSvg,
     createBlankDiagramSvg,
     makeDiagramFilename,
   };

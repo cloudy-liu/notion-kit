@@ -438,9 +438,11 @@
         case 'init':
           postToEditor({
             action: 'load',
-            xml: svgSource,
+            xml: svgUtils.extractMxfileFromSvg(svgSource),
             title: filename || 'diagram.drawio.svg',
             autosave: 0,
+            fit: 1,
+            center: true,
           });
           break;
 

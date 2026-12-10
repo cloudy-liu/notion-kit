@@ -1,12 +1,12 @@
 /* Notion Draw.io Studio — defensive viewing styles for .drawio.svg image blocks */
 
-.notion-image-block img[src*=".drawio.svg"],
-.notion-image-block img[data-nds-preview="true"] {
+img[src*=".drawio.svg"],
+img[data-nds-preview="true"] {
   object-fit: contain !important;
   max-width: 100% !important;
 }
 
-.notion-image-block img[data-nds-preview="true"] {
+img[data-nds-preview="true"] {
   width: 100% !important;
   height: auto !important;
   max-height: unset !important;

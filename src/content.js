@@ -11,9 +11,20 @@
   const notionApi = root.NotionDrawioStudioApi;
   const modal = root.NotionDrawioStudioModal;
 
+  // Skip Notion's internal auth/aux iframes
+  if (/^(?:aif|identity)\./i.test(window.location.hostname)) {
+    return;
+  }
+
   const editable = notionApi.isEditableNotionHost(window.location.hostname);
+  const DOUBLE_CLICK_WINDOW_MS = 260;
+
   let settings = svgUtils.normalizeSettings();
   let lastActiveEditable = null;
+
+  // Single-click vs double-click disambiguation state
+  let pendingSingleClick = null; // { timer, target, img, clientX, clientY, button }
+  let replayingClick = false;
 
   function loadSettings() {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
@@ -38,12 +49,144 @@
     });
   }
 
+  function isOwnUiNode(node) {
+    if (!node || !node.closest) return false;
+    return Boolean(
+      node.closest('#notion-drawio-studio-modal, #notion-drawio-studio-hover-pill')
+    );
+  }
+
+  function isInsideOverlay(node) {
+    return Boolean(node && node.closest && node.closest('.notion-overlay-container'));
+  }
+
+  function isDrawioImg(el) {
+    if (!el || el.tagName !== 'IMG') return false;
+    const src = el.getAttribute('src') || el.src || '';
+    if (!src || src.startsWith('data:')) return false;
+    return svgUtils.isDrawioSvgFilename(svgUtils.extractFilenameFromUrl(src));
+  }
+
+  function isSeparateControl(target, img) {
+    if (!target || !target.closest) return false;
+    if (target.closest('[contenteditable="true"], input, textarea, figcaption')) {
+      return true;
+    }
+
+    // Native <button> or <a> (not wrapping the image) is always a separate toolbar/link control
+    const nativeBtn = target.closest('button, a');
+    if (nativeBtn && !nativeBtn.contains(img)) {
+      return true;
+    }
+
+    // Notion places either a wrapping OR a full-size sibling <div role="button"> over images.
+    // Only treat [role="button"] as a separate toolbar button when it is small compared to the image.
+    const roleBtn = target.closest('[role="button"]');
+    if (roleBtn && !roleBtn.contains(img)) {
+      const imgRect = img.getBoundingClientRect();
+      const btnRect = roleBtn.getBoundingClientRect();
+      const coversImage =
+        imgRect.width > 0 &&
+        imgRect.height > 0 &&
+        btnRect.width >= imgRect.width * 0.5 &&
+        btnRect.height >= imgRect.height * 0.5;
+      if (!coversImage) {
+        return true;
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * Find a .drawio.svg <img> at pointer coordinates (or inside target's block container).
+   * Uses elementsFromPoint so transparent Notion wrappers or renamed classes never break hit-testing.
+   */
+  function findDrawioImageAtPoint(clientX, clientY, target, { allowOverlay = false } = {}) {
+    if (!target || isOwnUiNode(target)) return null;
+
+    let hitImg = null;
+
+    if (target.tagName === 'IMG' && isDrawioImg(target)) {
+      hitImg = target;
+    }
+
+    if (!hitImg && typeof document.elementsFromPoint === 'function' && Number.isFinite(clientX) && Number.isFinite(clientY)) {
+      const stack = document.elementsFromPoint(clientX, clientY);
+      for (const el of stack) {
+        if (isOwnUiNode(el)) return null;
+        if (isDrawioImg(el)) {
+          hitImg = el;
+          break;
+        }
+      }
+    }
+
+    if (!hitImg && target.closest) {
+      const container = target.closest('.notion-image-block, figure, [data-block-id]');
+      if (container) {
+        const imgs = container.querySelectorAll('img');
+        for (const img of imgs) {
+          if (isDrawioImg(img)) {
+            hitImg = img;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!hitImg) return null;
+    if (!allowOverlay && isInsideOverlay(hitImg)) return null;
+    if (isSeparateControl(target, hitImg)) return null;
+    return hitImg;
+  }
+
+  /**
+   * When a user double-clicks a .drawio.svg inside Notion's Lightbox overlay, locate
+   * the corresponding image block on the main page and dismiss the overlay first.
+   */
+  function resolveUnderlyingPageImage(overlayImg) {
+    if (!isInsideOverlay(overlayImg)) {
+      return overlayImg;
+    }
+    const overlayMeta = notionApi.parseNotionImageMeta(overlayImg);
+    if (!overlayMeta) return null;
+
+    const allImgs = document.querySelectorAll('img');
+    let filenameFallback = null;
+    for (const img of allImgs) {
+      if (isInsideOverlay(img) || !isDrawioImg(img)) continue;
+      const meta = notionApi.parseNotionImageMeta(img);
+      if (!meta) continue;
+      if (overlayMeta.blockId && meta.blockId === overlayMeta.blockId) {
+        return img;
+      }
+      if (!filenameFallback && meta.filename === overlayMeta.filename) {
+        filenameFallback = img;
+      }
+    }
+    return filenameFallback;
+  }
+
+  function dismissNotionOverlay() {
+    const esc = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      code: 'Escape',
+      keyCode: 27,
+      which: 27,
+      bubbles: true,
+      cancelable: true,
+    });
+    document.dispatchEvent(esc);
+    window.dispatchEvent(esc);
+  }
+
   // Track last clicked Notion editable leaf so "Insert Diagram" drops near cursor
   document.addEventListener(
     'click',
     (evt) => {
       const target = evt.target;
-      if (target && target.closest) {
+      if (target && target.closest && !isOwnUiNode(target)) {
         const editableLeaf = target.closest('.notranslate[contenteditable="true"], .notranslate');
         if (editableLeaf) {
           lastActiveEditable = editableLeaf;
@@ -53,45 +196,8 @@
     true
   );
 
-  function isInsideOverlay(node) {
-    return Boolean(node && node.closest && node.closest('.notion-overlay-container'));
-  }
-
-  function findDrawioImageInBlock(blockEl) {
-    if (!blockEl || isInsideOverlay(blockEl)) return null;
-    const imgs = blockEl.querySelectorAll('img');
-    for (const img of imgs) {
-      const src = img.getAttribute('src') || img.src || '';
-      const filename = svgUtils.extractFilenameFromUrl(src);
-      if (svgUtils.isDrawioSvgFilename(filename)) {
-        return img;
-      }
-    }
-    return null;
-  }
-
-  function findDrawioImageFromEvent(evt) {
-    const target = evt.target;
-    if (!target || !target.closest) return null;
-    if (isInsideOverlay(target)) return null;
-
-    // Never hijack clicks/double-clicks on Notion caption editing or block action buttons
-    if (target.closest('[contenteditable="true"], [role="button"], button, a, input, textarea')) {
-      return null;
-    }
-
-    if (target.tagName === 'IMG') {
-      const filename = svgUtils.extractFilenameFromUrl(target.getAttribute('src') || target.src || '');
-      return svgUtils.isDrawioSvgFilename(filename) ? target : null;
-    }
-
-    const imageBlock = target.closest('.notion-image-block');
-    if (!imageBlock) return null;
-    return findDrawioImageInBlock(imageBlock);
-  }
-
   /**
-   * Show subtle floating hover pill anchored to hovered .drawio.svg image block.
+   * Subtle floating hover pill anchored to hovered .drawio.svg image block.
    * Lives in isolated Shadow DOM on document.body so Notion's React DOM stays untouched.
    */
   const hoverPill = (() => {
@@ -114,16 +220,16 @@
             display: none;
             align-items: center;
             gap: 6px;
-            padding: 5px 10px;
-            border: 1px solid rgba(15, 23, 42, 0.14);
+            padding: 5px 11px;
+            border: 1px solid rgba(15, 23, 42, 0.16);
             border-radius: 999px;
-            background: rgba(255, 255, 255, 0.94);
+            background: rgba(255, 255, 255, 0.96);
             backdrop-filter: blur(6px);
             color: #1e293b;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
             font-size: 12px;
             font-weight: 500;
-            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.14);
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
             cursor: pointer;
             transition: transform 110ms ease, background 110ms ease, border-color 110ms ease;
           }
@@ -197,7 +303,7 @@
 
     function scheduleHide() {
       if (hideTimer) clearTimeout(hideTimer);
-      hideTimer = setTimeout(hide, 180);
+      hideTimer = setTimeout(hide, 220);
     }
 
     function hide() {
@@ -211,7 +317,7 @@
       }
     }
 
-    return { show, scheduleHide, hide, isShowingFor: (img) => currentImg === img };
+    return { show, scheduleHide, hide };
   })();
 
   let hoverRaf = 0;
@@ -219,12 +325,13 @@
     'mousemove',
     (evt) => {
       if (!editable || modal.isOpen() || hoverRaf) return;
+      const x = evt.clientX;
+      const y = evt.clientY;
+      const target = evt.target;
       hoverRaf = requestAnimationFrame(() => {
         hoverRaf = 0;
-        const target = evt.target;
-        if (!target || !target.closest) return;
-        const block = target.closest('.notion-image-block');
-        const img = block ? findDrawioImageInBlock(block) : null;
+        if (isOwnUiNode(target)) return;
+        const img = findDrawioImageAtPoint(x, y, target, { allowOverlay: false });
         if (img) {
           hoverPill.show(img);
         } else {
@@ -237,11 +344,19 @@
 
   window.addEventListener('scroll', () => hoverPill.hide(), true);
 
-  async function openEditorForImage(img) {
+  async function openEditorForImage(rawImg) {
     if (!editable || modal.isOpen()) return;
+    const fromOverlay = isInsideOverlay(rawImg);
+    const img = fromOverlay ? resolveUnderlyingPageImage(rawImg) : rawImg;
+    if (!img) return;
+
     const meta = notionApi.parseNotionImageMeta(img);
     if (!meta || !svgUtils.isDrawioSvgFilename(meta.filename)) {
       return;
+    }
+
+    if (fromOverlay) {
+      dismissNotionOverlay();
     }
 
     hoverPill.hide();
@@ -263,11 +378,9 @@
       svgSource,
       settings,
       onSave: async ({ svgText, dataUri, width, height }) => {
-        // Immediate local preview while Notion uploads and syncs
         img.dataset.ndsPreview = 'true';
         img.setAttribute('src', dataUri);
 
-        // Watch for Notion replacing data URI back with the newly synced hosted URL
         const srcObserver = new MutationObserver(() => {
           const curSrc = img.getAttribute('src') || '';
           if (curSrc && !curSrc.startsWith('data:')) {
@@ -295,14 +408,90 @@
     });
   }
 
-  // Core trigger: double-click on any .drawio.svg image block in Notion
+  function clearPendingSingleClick() {
+    if (pendingSingleClick) {
+      clearTimeout(pendingSingleClick.timer);
+      pendingSingleClick = null;
+    }
+  }
+
+  /**
+   * Capture-phase click handler:
+   * - Single click on a .drawio.svg image waits 260ms; if no second click arrives, replays
+   *   the click cleanly so Notion's native viewing/lightbox still works.
+   * - Second click within 260ms cancels Notion's click (preventing lightbox flash) and
+   *   launches the full draw.io editor immediately.
+   */
+  document.addEventListener(
+    'click',
+    (evt) => {
+      if (!editable || modal.isOpen() || replayingClick) return;
+      if (evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey) {
+        return;
+      }
+
+      const img = findDrawioImageAtPoint(evt.clientX, evt.clientY, evt.target, {
+        allowOverlay: false,
+      });
+      if (!img) {
+        return;
+      }
+
+      // Always intercept to decide between single click (Notion view) and double click (edit)
+      evt.preventDefault();
+      evt.stopPropagation();
+      evt.stopImmediatePropagation();
+
+      if (pendingSingleClick && pendingSingleClick.img === img) {
+        clearPendingSingleClick();
+        openEditorForImage(img);
+        return;
+      }
+
+      clearPendingSingleClick();
+      const target = evt.target;
+      const clientX = evt.clientX;
+      const clientY = evt.clientY;
+      const timer = setTimeout(() => {
+        pendingSingleClick = null;
+        if (!target || !document.body.contains(target) || modal.isOpen()) return;
+        replayingClick = true;
+        try {
+          target.dispatchEvent(
+            new MouseEvent('click', {
+              bubbles: true,
+              cancelable: true,
+              view: window,
+              button: 0,
+              detail: 1,
+              clientX,
+              clientY,
+            })
+          );
+        } finally {
+          replayingClick = false;
+        }
+      }, DOUBLE_CLICK_WINDOW_MS);
+
+      pendingSingleClick = { timer, target, img };
+    },
+    true
+  );
+
+  /**
+   * Capture-phase dblclick fallback:
+   * Handles native dblclick events (including double-clicking directly inside Notion's Lightbox).
+   */
   document.addEventListener(
     'dblclick',
     (evt) => {
       if (!editable || modal.isOpen()) return;
-      const img = findDrawioImageFromEvent(evt);
+      const img = findDrawioImageAtPoint(evt.clientX, evt.clientY, evt.target, {
+        allowOverlay: true,
+      });
       if (!img) return;
 
+      clearPendingSingleClick();
       evt.preventDefault();
       evt.stopPropagation();
       evt.stopImmediatePropagation();
@@ -353,7 +542,7 @@
 
     function tryOpenExisting() {
       if (settled) return true;
-      const imgs = document.querySelectorAll('.notion-image-block img');
+      const imgs = document.querySelectorAll('img');
       for (const img of imgs) {
         if (isInsideOverlay(img)) continue;
         const meta = notionApi.parseNotionImageMeta(img);
@@ -432,8 +621,10 @@
       if (!msg || typeof msg !== 'object') return false;
 
       if (msg.type === 'nds:ping') {
-        const count = document.querySelectorAll('.notion-image-block img[src*=".drawio.svg"]').length;
-        sendResponse({ ok: true, editable, diagramCount: count });
+        const imgs = Array.from(document.querySelectorAll('img')).filter(
+          (img) => !isInsideOverlay(img) && isDrawioImg(img)
+        );
+        sendResponse({ ok: true, editable, diagramCount: imgs.length });
         return false;
       }
 
