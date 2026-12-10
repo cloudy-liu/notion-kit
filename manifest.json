@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "Notion Draw.io Studio",
+  "version": "0.1.0",
+  "description": "Double-click .drawio.svg diagrams in Notion to edit with the full diagrams.net desktop UI while preserving crisp, uncropped native SVG rendering.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Notion Draw.io Studio",
+    "default_popup": "src/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://*.notion.so/*",
+    "https://*.notion.com/*",
+    "https://*.notion.site/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*.notion.so/*",
+        "https://*.notion.com/*",
+        "https://*.notion.site/*"
+      ],
+      "css": [
+        "src/content.css"
+      ],
+      "js": [
+        "src/svg-utils.js",
+        "src/notion-api.js",
+        "src/editor-modal.js",
+        "src/content.js"
+      ],
+      "run_at": "document_end",
+      "all_frames": false
+    }
+  ]
+}

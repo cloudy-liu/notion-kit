@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notion Draw.io Studio</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup">
+    <header class="header">
+      <div class="brand">
+        <img class="logo" src="../icons/icon32.png" alt="Logo" width="22" height="22" />
+        <div>
+          <h1 class="title">Notion Draw.io Studio</h1>
+          <div id="statusText" class="status">正在检测当前标签页…</div>
+        </div>
+      </div>
+    </header>
+
+    <section class="action-card">
+      <button id="insertBtn" type="button" class="btn-primary">
+        <span>＋ 新建 Draw.io 图表</span>
+        <kbd>Alt+Shift+D</kbd>
+      </button>
+      <div class="drag-hint">
+        或将
+        <a id="dragTemplateLink" href="#" download="diagram.drawio.svg" draggable="true">空白图表</a>
+        直接拖放到 Notion 指定位置
+      </div>
+      <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="settings">
+      <div class="section-title">编辑器偏好</div>
+
+      <label class="field">
+        <span>编辑器界面</span>
+        <select id="uiSelect">
+          <option value="kennedy">完整经典版 (Kennedy)</option>
+          <option value="simple">现代简约 (Simple)</option>
+          <option value="atlas">Atlassian (Atlas)</option>
+          <option value="min">极简 (Min)</option>
+          <option value="sketch">手绘白板 (Sketch)</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>界面语言</span>
+        <select id="langSelect">
+          <option value="zh">简体中文</option>
+          <option value="en">English</option>
+          <option value="auto">跟随浏览器</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>导出背景</span>
+        <select id="bgSelect">
+          <option value="white">纯白底（推荐，全端防重影）</option>
+          <option value="adaptive">自适应亮/暗模式</option>
+        </select>
+      </label>
+
+      <label class="field">
+        <span>四周留白</span>
+        <select id="borderSelect">
+          <option value="16">16 px（推荐）</option>
+          <option value="8">8 px</option>
+          <option value="24">24 px</option>
+          <option value="0">0 px</option>
+        </select>
+      </label>
+    </section>
+
+    <footer class="footer">
+      <span>查看：原生全貌</span>
+      <span>·</span>
+      <span>编辑：双击图表</span>
+    </footer>
+  </div>
+
+  <script src="svg-utils.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

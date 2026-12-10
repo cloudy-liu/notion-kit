@@ -1,0 +1,22 @@
+/* Notion Draw.io Studio — defensive viewing styles for .drawio.svg image blocks */
+
+.notion-image-block img[src*=".drawio.svg"],
+.notion-image-block img[data-nds-preview="true"] {
+  object-fit: contain !important;
+  max-width: 100% !important;
+}
+
+.notion-image-block img[data-nds-preview="true"] {
+  width: 100% !important;
+  height: auto !important;
+  max-height: unset !important;
+}
+
+/* Keep adaptive light-dark() SVGs aligned with Notion's theme toggle */
+.notion-dark-theme img[src*=".drawio.svg"] {
+  color-scheme: dark;
+}
+
+.notion-light-theme img[src*=".drawio.svg"] {
+  color-scheme: light;
+}
