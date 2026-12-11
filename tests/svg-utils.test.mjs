@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const svgUtils = require('../src/svg-utils.js');
-const notionApi = require('../src/notion-api.js');
+const svgUtils = require('../src/features/drawio/svg-utils.js');
+const notionApi = require('../src/features/drawio/notion-api.js');
 
 test('extractFilenameFromUrl handles Notion attachment proxy URLs and S3 URLs', () => {
   assert.equal(
@@ -35,7 +35,8 @@ test('extractFilenameFromUrl handles Notion attachment proxy URLs and S3 URLs', 
 });
 
 test('UTF-8 base64 SVG data URI round-trips CJK text accurately', () => {
-  const sample = '<svg xmlns="http://www.w3.org/2000/svg" width="701px" height="296px"><text>输入法框架设计：IMMS 初始化</text></svg>';
+  const sample =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="701px" height="296px"><text>输入法框架设计：IMMS 初始化</text></svg>';
   const uri = svgUtils.encodeSvgDataUri(sample);
   assert.ok(uri.startsWith('data:image/svg+xml;base64,'));
   const decoded = svgUtils.decodeSvgDataUri(uri);
@@ -51,9 +52,7 @@ test('parseSvgDimensions reads px attributes and falls back to viewBox', () => {
   assert.equal(dims1.height, 328);
   assert.ok(Math.abs(dims1.aspect - 328 / 718) < 1e-9);
 
-  const dims2 = svgUtils.parseSvgDimensions(
-    '<svg viewBox="0 0 1200 600"></svg>'
-  );
+  const dims2 = svgUtils.parseSvgDimensions('<svg viewBox="0 0 1200 600"></svg>');
   assert.equal(dims2.width, 1200);
   assert.equal(dims2.height, 600);
   assert.equal(dims2.aspect, 0.5);
@@ -65,14 +64,14 @@ test('normalizeSvgBackground injects opaque white background covering negative v
 
   const white = svgUtils.normalizeSvgBackground(transparentSvg, 'white');
   assert.ok(white.includes('background-color: #ffffff; color-scheme: light;'));
-  assert.ok(white.includes('<rect data-nds-bg="true" fill="#ffffff" x="-0.5" y="-0.5" width="701" height="296"/>'));
+  assert.ok(
+    white.includes('<rect data-nds-bg="true" fill="#ffffff" x="-0.5" y="-0.5" width="701" height="296"/>')
+  );
   assert.ok(white.includes('content="&lt;mxfile&gt;&lt;diagram&gt;abc&lt;/diagram&gt;&lt;/mxfile&gt;"'));
 
-  // Re-normalizing is idempotent (only one background rect)
   const whiteAgain = svgUtils.normalizeSvgBackground(white, 'white');
   assert.equal((whiteAgain.match(/data-nds-bg="true"/g) || []).length, 1);
 
-  // Adaptive mode keeps light-dark adaptive fill
   const adaptive = svgUtils.normalizeSvgBackground(transparentSvg, 'adaptive');
   assert.ok(adaptive.includes('color-scheme: light dark;'));
   assert.ok(adaptive.includes('light-dark(#ffffff, #191919)'));

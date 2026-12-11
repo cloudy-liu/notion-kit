@@ -1,14 +1,15 @@
 /**
- * Pure SVG and draw.io helpers for Notion Draw.io Studio.
- * Designed to run both in browser content scripts / popups and in Node.js tests.
+ * Pure SVG and draw.io helpers for NotionKit's Draw.io feature.
+ * Works both in browser content scripts / popups and in Node.js unit tests.
  */
 (function initSvgUtils(root) {
   'use strict';
 
-  const DEFAULT_SETTINGS = Object.freeze({
+  const DEFAULT_DRAWIO = Object.freeze({
+    enabled: true,
     ui: 'kennedy',
     lang: 'zh',
-    background: 'white', // 'white' | 'adaptive'
+    background: 'white',
     border: 16,
   });
 
@@ -16,23 +17,25 @@
   const VALID_LANGS = new Set(['auto', 'zh', 'en']);
   const VALID_BACKGROUNDS = new Set(['white', 'adaptive']);
 
-  function normalizeSettings(raw) {
+  function normalizeDrawioConfig(raw) {
     const input = raw && typeof raw === 'object' ? raw : {};
     const borderNum = Number(input.border);
     return {
-      ui: VALID_UIS.has(input.ui) ? input.ui : DEFAULT_SETTINGS.ui,
-      lang: VALID_LANGS.has(input.lang) ? input.lang : DEFAULT_SETTINGS.lang,
+      enabled: typeof input.enabled === 'boolean' ? input.enabled : DEFAULT_DRAWIO.enabled,
+      ui: VALID_UIS.has(input.ui) ? input.ui : DEFAULT_DRAWIO.ui,
+      lang: VALID_LANGS.has(input.lang) ? input.lang : DEFAULT_DRAWIO.lang,
       background: VALID_BACKGROUNDS.has(input.background)
         ? input.background
-        : DEFAULT_SETTINGS.background,
-      border: Number.isFinite(borderNum) && borderNum >= 0 && borderNum <= 100
-        ? Math.round(borderNum)
-        : DEFAULT_SETTINGS.border,
+        : DEFAULT_DRAWIO.background,
+      border:
+        Number.isFinite(borderNum) && borderNum >= 0 && borderNum <= 100
+          ? Math.round(borderNum)
+          : DEFAULT_DRAWIO.border,
     };
   }
 
   function buildEditorUrl(settings) {
-    const cfg = normalizeSettings(settings);
+    const cfg = normalizeDrawioConfig(settings);
     const params = new URLSearchParams({
       embed: '1',
       proto: 'json',
@@ -49,9 +52,6 @@
     return `https://embed.diagrams.net/?${params.toString()}`;
   }
 
-  /**
-   * Extract a clean decoded filename from a Notion image proxy URL, attachment URL, or S3 URL.
-   */
   function extractFilenameFromUrl(url) {
     if (!url || typeof url !== 'string') {
       return '';
@@ -60,7 +60,6 @@
     const segments = clean.split('/');
     let token = segments[segments.length - 1] || '';
 
-    // Unwrap nested Notion image proxy URLs (/image/https%3A%2F%2F...)
     if (/^https?%3A%2F%2F/i.test(token)) {
       try {
         return extractFilenameFromUrl(decodeURIComponent(token));
@@ -72,13 +71,11 @@
     try {
       token = decodeURIComponent(token);
     } catch {
-      // Keep raw token if malformed percent-encoding
+      // Keep raw token if percent-encoding is malformed
     }
 
-    // Strip Notion's attachment:<uuid>: prefix (including repeated or mangled forms)
     token = token.replace(/^(?:attachment(?::|%3A|3A)[0-9a-f-]{36}(?::|%3A|3A))+/i, '');
 
-    // If still looks like a path after decoding, take final basename
     const slashIdx = token.lastIndexOf('/');
     if (slashIdx >= 0) {
       token = token.slice(slashIdx + 1);
@@ -146,9 +143,7 @@
 
   function parseViewBox(svgOpenTag) {
     const match = svgOpenTag.match(/\bviewBox\s*=\s*["']([^"']+)["']/i);
-    if (!match) {
-      return null;
-    }
+    if (!match) return null;
     const parts = match[1].trim().split(/[\s,]+/).map(Number);
     if (parts.length !== 4 || parts.some((n) => !Number.isFinite(n))) {
       return null;
@@ -159,21 +154,14 @@
   function parseNumericAttr(svgOpenTag, name) {
     const re = new RegExp(`\\b${name}\\s*=\\s*["']\\s*([0-9]+(?:\\.[0-9]+)?)(?:px)?\\s*["']`, 'i');
     const match = svgOpenTag.match(re);
-    if (!match) {
-      return null;
-    }
+    if (!match) return null;
     const num = Number(match[1]);
     return Number.isFinite(num) && num > 0 ? num : null;
   }
 
-  /**
-   * Extract reliable numeric SVG dimensions (in CSS px) and height/width aspect ratio.
-   */
   function parseSvgDimensions(svgText) {
     const open = parseSvgOpenTag(svgText);
-    if (!open) {
-      return null;
-    }
+    if (!open) return null;
     const vb = parseViewBox(open.tag);
     let width = parseNumericAttr(open.tag, 'width');
     let height = parseNumericAttr(open.tag, 'height');
@@ -204,54 +192,37 @@
     return Number.isInteger(n) ? String(n) : String(Number(n.toFixed(2)));
   }
 
-  /**
-   * Ensure the exported SVG has a solid background layer so Notion's Lightbox preview,
-   * Dark Mode, Desktop app, and Mobile app never show transparent ghosting/overlap.
-   */
   function normalizeSvgBackground(svgText, mode) {
     const bgMode = mode === 'adaptive' ? 'adaptive' : 'white';
     const open = parseSvgOpenTag(svgText);
-    if (!open) {
-      return svgText;
-    }
+    if (!open) return svgText;
 
     const vb = parseViewBox(open.tag);
     const rectAttrs = vb
       ? `x="${formatCoord(vb.x)}" y="${formatCoord(vb.y)}" width="${formatCoord(vb.width)}" height="${formatCoord(vb.height)}"`
       : 'x="0" y="0" width="100%" height="100%"';
 
-    const rootStyle = bgMode === 'white'
-      ? 'background: #ffffff; background-color: #ffffff; color-scheme: light;'
-      : 'background: #ffffff; background-color: light-dark(#ffffff, #191919); color-scheme: light dark;';
+    const rootStyle =
+      bgMode === 'white'
+        ? 'background: #ffffff; background-color: #ffffff; color-scheme: light;'
+        : 'background: #ffffff; background-color: light-dark(#ffffff, #191919); color-scheme: light dark;';
 
-    const bgRect = bgMode === 'white'
-      ? `<rect data-nds-bg="true" fill="#ffffff" ${rectAttrs}/>`
-      : `<rect data-nds-bg="true" fill="#ffffff" ${rectAttrs} style="fill: light-dark(#ffffff, #191919);"/>`;
+    const bgRect =
+      bgMode === 'white'
+        ? `<rect data-nds-bg="true" fill="#ffffff" ${rectAttrs}/>`
+        : `<rect data-nds-bg="true" fill="#ffffff" ${rectAttrs} style="fill: light-dark(#ffffff, #191919);"/>`;
 
     const updatedOpenTag = upsertSvgStyle(open.tag, rootStyle);
     let body = svgText.slice(open.end);
 
-    // Remove any previously injected background rect or draw.io's root background rect before first <g>
     const firstGIdx = body.search(/<g\b/i);
     if (firstGIdx >= 0) {
       let preamble = body.slice(0, firstGIdx);
       const rest = body.slice(firstGIdx);
 
-      // Strip prior nds background rect
       preamble = preamble.replace(/<rect\b[^>]*\bdata-nds-bg="true"[^>]*\/>/gi, '');
-      // Strip draw.io's root full-size background rect in preamble so we don't duplicate
-      preamble = preamble.replace(
-        /<rect\b[^>]*\bwidth="100%"[^>]*\bheight="100%"[^>]*\/>/gi,
-        ''
-      );
-      preamble = preamble.replace(
-        /<rect\b[^>]*\bheight="100%"[^>]*\bwidth="100%"[^>]*\/>/gi,
-        ''
-      );
-
-      // In white mode, force light-dark(...) inside style attributes only if needed?
-      // No — root color-scheme: light already resolves every light-dark(lightVal, darkVal)
-      // inside the SVG to lightVal across Chrome, Safari, Firefox, Electron, and mobile WebViews!
+      preamble = preamble.replace(/<rect\b[^>]*\bwidth="100%"[^>]*\bheight="100%"[^>]*\/>/gi, '');
+      preamble = preamble.replace(/<rect\b[^>]*\bheight="100%"[^>]*\bwidth="100%"[^>]*\/>/gi, '');
       body = preamble + bgRect + rest;
     } else {
       body = bgRect + body;
@@ -269,10 +240,6 @@
       .replace(/&amp;/g, '&');
   }
 
-  /**
-   * Extract embedded <mxfile>...</mxfile> XML from a draw.io SVG's content attribute.
-   * Falls back to the original text if already an <mxfile> or if no content attribute exists.
-   */
   function extractMxfileFromSvg(svgText) {
     if (!svgText || typeof svgText !== 'string') {
       return '';
@@ -282,13 +249,9 @@
       return trimmed;
     }
     const open = parseSvgOpenTag(trimmed);
-    if (!open) {
-      return trimmed;
-    }
+    if (!open) return trimmed;
     const match = open.tag.match(/\bcontent\s*=\s*"([^"]+)"|\bcontent\s*=\s*'([^']+)'/i);
-    if (!match) {
-      return trimmed;
-    }
+    if (!match) return trimmed;
     const decoded = unescapeXmlAttr(match[1] || match[2] || '').trim();
     return /<mxfile\b/i.test(decoded) ? decoded : trimmed;
   }
@@ -301,18 +264,14 @@
       .replace(/>/g, '&gt;');
   }
 
-  /**
-   * Generate a clean, valid starter .drawio.svg containing an editable <mxfile>
-   * with white background enabled by default.
-   */
   function createBlankDiagramSvg(options) {
     const opts = options && typeof options === 'object' ? options : {};
     const label = opts.label || 'Double-click to edit diagram';
     const bgMode = opts.background === 'adaptive' ? 'adaptive' : 'white';
-    const diagramId = 'nds-' + Math.random().toString(36).slice(2, 10);
+    const diagramId = 'nk-' + Math.random().toString(36).slice(2, 10);
 
     const mxfile =
-      `<mxfile host="embed.diagrams.net" agent="Notion Draw.io Studio" version="24.0.0">` +
+      `<mxfile host="embed.diagrams.net" agent="NotionKit" version="24.0.0">` +
       `<diagram id="${diagramId}" name="Page-1">` +
       `<mxGraphModel dx="900" dy="600" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="827" pageHeight="1169" background="#ffffff" math="0" shadow="0">` +
       `<root>` +
@@ -350,8 +309,8 @@
   }
 
   const api = {
-    DEFAULT_SETTINGS,
-    normalizeSettings,
+    DEFAULT_DRAWIO,
+    normalizeDrawioConfig,
     buildEditorUrl,
     extractFilenameFromUrl,
     isDrawioSvgFilename,
@@ -369,5 +328,5 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }
-  root.NotionDrawioStudioSvg = api;
+  root.NotionKitDrawioSvg = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);

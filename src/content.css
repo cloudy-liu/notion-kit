@@ -1,22 +1,57 @@
-/* Notion Draw.io Studio — defensive viewing styles for .drawio.svg image blocks */
+/* NotionKit — unified lightweight page styles */
 
+/* 1. Draw.io SVG defensive rendering (uncropped full view + theme sync) */
 img[src*=".drawio.svg"],
-img[data-nds-preview="true"] {
+img[data-nk-preview="true"] {
   object-fit: contain !important;
   max-width: 100% !important;
 }
 
-img[data-nds-preview="true"] {
+img[data-nk-preview="true"] {
   width: 100% !important;
   height: auto !important;
   max-height: unset !important;
 }
 
-/* Keep adaptive light-dark() SVGs aligned with Notion's theme toggle */
 .notion-dark-theme img[src*=".drawio.svg"] {
   color-scheme: dark;
 }
 
 .notion-light-theme img[src*=".drawio.svg"] {
   color-scheme: light;
+}
+
+/* 2. Custom Page Width (aligns title, properties, and body on both narrow & full-width Notion pages) */
+html.nk-width-active .notion-frame .layout:not(.notion-peek-renderer .layout) {
+  --content-width: minmax(0, var(--nk-page-width, 960px)) !important;
+  --margin-width: minmax(48px, 1fr) !important;
+}
+
+/* Fallback for Notion views using direct .notion-page-content width constraints outside .layout grid */
+html.nk-width-active .notion-frame .notion-page-content:not(.notion-peek-renderer .notion-page-content) {
+  max-width: var(--nk-page-width, 960px) !important;
+  width: 100% !important;
+}
+
+/* 3. Sticky Outline — push scrollable content area when right margin is narrower than Outline */
+html.nk-outline-push .notion-frame > .notion-scroller.vertical,
+html.nk-outline-push .notion-frame .notion-scroller.vertical {
+  padding-right: var(--nk-outline-push, 264px) !important;
+  box-sizing: border-box !important;
+}
+
+/* Hide Notion's native right-edge floating mini-bars while NotionKit Outline is expanded */
+[data-nk-hidden-native-toc="true"] {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Brief soft highlight pulse when jumping to a heading from the Outline */
+@keyframes nkHeadingPulse {
+  0% { background-color: rgba(35, 131, 226, 0.18); border-radius: 4px; }
+  100% { background-color: transparent; }
+}
+
+.nk-heading-flash {
+  animation: nkHeadingPulse 1.1s ease-out;
 }

@@ -1,11 +1,11 @@
 /**
  * Full-featured diagrams.net modal editor hosted inside an isolated Shadow DOM overlay.
- * Uses the standard draw.io Embed JSON protocol (embed=1&proto=json&ui=kennedy&saveAndExit=1).
+ * Uses the standard draw.io Embed JSON protocol (embed=1&proto=json&ui=kennedy).
  */
 (function initEditorModal(root) {
   'use strict';
 
-  const svgUtils = root.NotionDrawioStudioSvg;
+  const svgUtils = root.NotionKitDrawioSvg;
 
   const MODAL_CSS = `
     :host {
@@ -15,7 +15,7 @@
     * {
       box-sizing: border-box;
     }
-    .nds-backdrop {
+    .nk-backdrop {
       position: fixed;
       inset: 0;
       z-index: 2147483640;
@@ -25,13 +25,13 @@
       align-items: center;
       justify-content: center;
       padding: 16px;
-      animation: ndsFadeIn 140ms ease-out;
+      animation: nkFadeIn 140ms ease-out;
     }
-    @keyframes ndsFadeIn {
+    @keyframes nkFadeIn {
       from { opacity: 0; }
       to { opacity: 1; }
     }
-    .nds-dialog {
+    .nk-dialog {
       width: min(96vw, 1920px);
       height: 94vh;
       background: #ffffff;
@@ -41,7 +41,7 @@
       flex-direction: column;
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(15, 23, 42, 0.12);
     }
-    .nds-header {
+    .nk-header {
       height: 44px;
       min-height: 44px;
       padding: 0 14px;
@@ -53,26 +53,26 @@
       gap: 12px;
       user-select: none;
     }
-    .nds-title-group {
+    .nk-title-group {
       display: flex;
       align-items: center;
       gap: 10px;
       min-width: 0;
     }
-    .nds-brand-dot {
+    .nk-brand-dot {
       width: 10px;
       height: 10px;
       border-radius: 3px;
-      background: #ea6a1f;
+      background: #2383e2;
       flex-shrink: 0;
     }
-    .nds-brand {
+    .nk-brand {
       font-size: 13px;
       font-weight: 600;
       color: #0f172a;
       white-space: nowrap;
     }
-    .nds-filename {
+    .nk-filename {
       font-size: 12px;
       color: #475569;
       background: #e2e8f0;
@@ -83,30 +83,30 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .nds-status {
+    .nk-status {
       font-size: 12px;
       color: #64748b;
       white-space: nowrap;
     }
-    .nds-status.is-saving {
+    .nk-status.is-saving {
       color: #d97706;
       font-weight: 500;
     }
-    .nds-status.is-saved {
+    .nk-status.is-saved {
       color: #15803d;
       font-weight: 500;
     }
-    .nds-status.is-error {
+    .nk-status.is-error {
       color: #dc2626;
       font-weight: 500;
     }
-    .nds-actions {
+    .nk-actions {
       display: flex;
       align-items: center;
       gap: 8px;
       flex-shrink: 0;
     }
-    .nds-chip {
+    .nk-chip {
       font-size: 11px;
       color: #475569;
       background: #ffffff;
@@ -115,7 +115,7 @@
       padding: 3px 8px;
       white-space: nowrap;
     }
-    .nds-btn {
+    .nk-btn {
       appearance: none;
       border: 1px solid #cbd5e1;
       background: #ffffff;
@@ -127,28 +127,28 @@
       cursor: pointer;
       transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
     }
-    .nds-btn:hover:not(:disabled) {
+    .nk-btn:hover:not(:disabled) {
       background: #f1f5f9;
       border-color: #94a3b8;
     }
-    .nds-btn:disabled {
+    .nk-btn:disabled {
       opacity: 0.5;
       cursor: not-allowed;
     }
-    .nds-btn-primary {
-      background: #ea6a1f;
-      border-color: #ea6a1f;
+    .nk-btn-primary {
+      background: #2383e2;
+      border-color: #2383e2;
       color: #ffffff;
     }
-    .nds-btn-primary:hover:not(:disabled) {
-      background: #d45a13;
-      border-color: #d45a13;
+    .nk-btn-primary:hover:not(:disabled) {
+      background: #1b6ec2;
+      border-color: #1b6ec2;
     }
-    .nds-btn-close {
+    .nk-btn-close {
       padding: 5px 9px;
       color: #475569;
     }
-    .nds-error-banner {
+    .nk-error-banner {
       display: none;
       padding: 8px 14px;
       background: #fef2f2;
@@ -157,23 +157,23 @@
       font-size: 12px;
       line-height: 1.4;
     }
-    .nds-error-banner.is-visible {
+    .nk-error-banner.is-visible {
       display: block;
     }
-    .nds-body {
+    .nk-body {
       position: relative;
       flex: 1;
       min-height: 0;
       background: #ffffff;
     }
-    .nds-iframe {
+    .nk-iframe {
       width: 100%;
       height: 100%;
       border: 0;
       display: block;
       background: #ffffff;
     }
-    .nds-loading {
+    .nk-loading {
       position: absolute;
       inset: 0;
       display: flex;
@@ -187,19 +187,19 @@
       pointer-events: none;
       transition: opacity 160ms ease;
     }
-    .nds-loading.is-hidden {
+    .nk-loading.is-hidden {
       opacity: 0;
       visibility: hidden;
     }
-    .nds-spinner {
+    .nk-spinner {
       width: 24px;
       height: 24px;
       border: 2.5px solid #e2e8f0;
-      border-top-color: #ea6a1f;
+      border-top-color: #2383e2;
       border-radius: 50%;
-      animation: ndsSpin 750ms linear infinite;
+      animation: nkSpin 750ms linear infinite;
     }
-    @keyframes ndsSpin {
+    @keyframes nkSpin {
       to { transform: rotate(360deg); }
     }
   `;
@@ -243,21 +243,16 @@
     }
   }
 
-  /**
-   * Open the full diagrams.net modal editor for a given SVG source.
-   */
   function open({ filename, svgSource, settings, onSave, onClose }) {
-    if (activeSession) {
-      return;
-    }
+    if (activeSession) return;
 
-    const cfg = svgUtils.normalizeSettings(settings);
+    const cfg = svgUtils.normalizeDrawioConfig(settings);
     const editorUrl = svgUtils.buildEditorUrl(cfg);
     const prevBodyOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const host = document.createElement('div');
-    host.id = 'notion-drawio-studio-modal';
+    host.id = 'notion-kit-drawio-modal';
     const shadow = host.attachShadow({ mode: 'open' });
 
     const styleEl = document.createElement('style');
@@ -266,28 +261,28 @@
 
     const bgLabel = cfg.background === 'white' ? '导出: 纯白底' : '导出: 自适应亮/暗';
     const backdrop = document.createElement('div');
-    backdrop.className = 'nds-backdrop';
+    backdrop.className = 'nk-backdrop';
     backdrop.innerHTML = `
-      <div class="nds-dialog" role="dialog" aria-modal="true" aria-label="Notion Draw.io Studio">
-        <div class="nds-header">
-          <div class="nds-title-group">
-            <span class="nds-brand-dot"></span>
-            <span class="nds-brand">Notion Draw.io Studio</span>
-            <span class="nds-filename"></span>
-            <span class="nds-status">正在加载完整编辑器…</span>
+      <div class="nk-dialog" role="dialog" aria-modal="true" aria-label="NotionKit Draw.io Editor">
+        <div class="nk-header">
+          <div class="nk-title-group">
+            <span class="nk-brand-dot"></span>
+            <span class="nk-brand">NotionKit · Draw.io</span>
+            <span class="nk-filename"></span>
+            <span class="nk-status">正在加载完整编辑器…</span>
           </div>
-          <div class="nds-actions">
-            <span class="nds-chip"></span>
-            <button type="button" class="nds-btn" data-action="save" disabled>保存</button>
-            <button type="button" class="nds-btn nds-btn-primary" data-action="save-exit" disabled>保存并退出</button>
-            <button type="button" class="nds-btn nds-btn-close" data-action="close" title="关闭 (Esc)">✕</button>
+          <div class="nk-actions">
+            <span class="nk-chip"></span>
+            <button type="button" class="nk-btn" data-action="save" disabled>保存</button>
+            <button type="button" class="nk-btn nk-btn-primary" data-action="save-exit" disabled>保存并退出</button>
+            <button type="button" class="nk-btn nk-btn-close" data-action="close" title="关闭 (Esc)">✕</button>
           </div>
         </div>
-        <div class="nds-error-banner"></div>
-        <div class="nds-body">
-          <iframe class="nds-iframe" allow="clipboard-read; clipboard-write"></iframe>
-          <div class="nds-loading">
-            <div class="nds-spinner"></div>
+        <div class="nk-error-banner"></div>
+        <div class="nk-body">
+          <iframe class="nk-iframe" allow="clipboard-read; clipboard-write"></iframe>
+          <div class="nk-loading">
+            <div class="nk-spinner"></div>
             <div>正在载入完整版 draw.io 编辑器…</div>
           </div>
         </div>
@@ -295,15 +290,15 @@
     `;
     shadow.appendChild(backdrop);
 
-    const filenameEl = backdrop.querySelector('.nds-filename');
-    const statusEl = backdrop.querySelector('.nds-status');
-    const chipEl = backdrop.querySelector('.nds-chip');
-    const errorBanner = backdrop.querySelector('.nds-error-banner');
+    const filenameEl = backdrop.querySelector('.nk-filename');
+    const statusEl = backdrop.querySelector('.nk-status');
+    const chipEl = backdrop.querySelector('.nk-chip');
+    const errorBanner = backdrop.querySelector('.nk-error-banner');
     const saveBtn = backdrop.querySelector('[data-action="save"]');
     const saveExitBtn = backdrop.querySelector('[data-action="save-exit"]');
     const closeBtn = backdrop.querySelector('[data-action="close"]');
-    const iframe = backdrop.querySelector('.nds-iframe');
-    const loadingEl = backdrop.querySelector('.nds-loading');
+    const iframe = backdrop.querySelector('.nk-iframe');
+    const loadingEl = backdrop.querySelector('.nk-loading');
 
     filenameEl.textContent = filename || 'diagram.drawio.svg';
     filenameEl.title = filename || 'diagram.drawio.svg';
@@ -315,7 +310,7 @@
 
     function setStatus(text, stateClass) {
       statusEl.textContent = text;
-      statusEl.className = 'nds-status' + (stateClass ? ` ${stateClass}` : '');
+      statusEl.className = 'nk-status' + (stateClass ? ` ${stateClass}` : '');
     }
 
     function setError(message) {
@@ -429,7 +424,7 @@
           postToEditor({
             action: 'configure',
             config: {
-              settingsName: 'notion-drawio-studio',
+              settingsName: 'notion-kit-drawio',
               defaultAdaptiveColors: cfg.background === 'adaptive' ? 'auto' : 'none',
             },
           });
@@ -507,7 +502,7 @@
     iframe.src = editorUrl;
   }
 
-  root.NotionDrawioStudioModal = {
+  root.NotionKitDrawioModal = {
     open,
     close,
     isOpen,

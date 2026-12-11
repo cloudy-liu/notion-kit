@@ -1,27 +1,30 @@
-# Notion Draw.io Studio
+# NotionKit
 
-> 在 Chrome 中为 Notion 提供**完整版 draw.io 桌面级编辑体验**，同时保持原生 `.drawio.svg` 图片块的**正常全貌预览、白底防透底重影、双击进入编辑**。
+> 模块化的 Notion 网页版效率增强套件（Chrome MV3）：**右侧常驻目录大纲** + **全局自定义页面宽度** + **双击完整版 Draw.io 编辑器**。零构建步骤、零后端、零常驻开销，每个模块独立开关。
 
 *(Unofficial open-source Chrome extension — not affiliated with Notion Labs, Inc. or draw.io AG / JGraph Ltd.)*
 
 ---
 
-## 为什么做这个项目？
+## 核心特性
 
-官方的 `draw.io for Notion` 扩展虽然支持把 `.drawio.svg` 存进 Notion 页面，但日常高频画架构图时有几个明显痛点：
+### 1. 右侧常驻目录（Sticky Outline）
+- **默认常驻可见**：不再需要把鼠标凑到右侧几条灰色小横杠上才能偷看目录，长技术笔记骨架一眼看清；
+- **智能让位不遮正文**：宽屏普通页直接停靠在右侧留白区；全宽页或中等宽度窗口自动给滚动正文区增加右侧留白（Push 模式），绝不遮挡文字、代码与宽表格；窄屏（`< 1100px`）自动收成右侧贴边小标签；
+- **阅读跟随 & 流畅交互**：Scroll Spy 自动高亮当前章节、点击平滑定位并轻闪烁提示、支持 `H1–H3` 层级折叠、按需点击 🔍 过滤章节、拖动左边缘自由调节目录宽、自动隐藏 Notion 原生右侧小横杠与无标题页自动隐藏；
+- 快捷键 **`Alt+Shift+O`** 一键展开/收起。
 
-1. **编辑器过于简陋**：官方扩展硬编码了 `embedInline=1` 极简白板模式，隐藏了左侧完整的图形搜索、便笺本、通用/杂项/高级/基本/箭头/UML 图形库与顶部菜单工具栏。
-2. **保存后容易变超大裁切图**：写回 Notion 时设置 `block_preserve_scale: false` 且未补齐合理块宽，刷新后图表容易被放大裁切、看不到全貌。
-3. **单击误触编辑**：阅读笔记时点一下图片就会弹出编辑器，而不是双击才进入编辑。
-4. **透明画布透底重影**：透明背景 SVG 在 Notion 点击放大浮层（Lightbox）或深色模式下会出现底层文字重影、黑色连线不可读。
+### 2. 全局自定义页面宽度（Custom Page Width）
+- 解决 Notion **默认栏宽太窄、全宽又太宽且需逐页手动切换** 的老痛点；
+- 支持弹窗内 **实时滑块拖动（`680px ~ 1600px`）** 与 **4 档一键预设（`760 / 960 / 1120 / 1360`）**，页面标题、图标、属性与正文同步居中对齐；
+- 自动跳过全页数据库（表格 / 看板 / 画廊），不影响宽表浏览；
+- 与右侧常驻目录实时联动计算留白，拉宽时绝不互相遮挡。
 
-**Notion Draw.io Studio** 针对以上痛点从零干净实现：
-
-- **查看模式（零干扰、全端正常全貌）**：页面内就是 Notion 原生 SVG 图片块，写回时严格保持 `block_preserve_scale: true` + 精确 `block_width` 与 `block_aspect_ratio`，告别超大裁切；默认导出不透明纯白底板（也支持切换为亮/暗色自适应），**Notion 桌面端、手机端无需任何插件也能清晰完整查看**。
-- **编辑模式（双击直达完整版 draw.io）**：单击保留 Notion 原有选中与查看体验，**双击任意 `.drawio.svg` 图块**（或点击左下角悬浮提示条）即弹出 96% 视口大弹窗，加载完整 `embed.diagrams.net` 桌面界面（默认 `ui=kennedy` 中文版，完整图形库 + 便笺本 + 右侧格式面板）。
-- **即时保存写回**：支持 **保存（不退出继续画，`Ctrl+S`）** 和 **保存并退出**，导出为自包含 `<mxfile>` 源码的 `xmlsvg` 并原地更新当前 Notion 图片块，退出瞬间刷新成最新图表。
-- **一键新建图表**：点击工具栏图标里的 **「＋ 新建 Draw.io 图表」**（或按快捷键 `Alt+Shift+D`，也支持拖拽空白图表到指定行），自动上传空白 `.drawio.svg` 并直接弹出完整编辑器。
-- **零后台常驻开销**：纯 Chrome Manifest V3 扩展，无后端服务器、无第三方图床、无常驻空闲 iframe，阅读普通页面零额外内存占用。
+### 3. Draw.io 完整编辑器（Full Draw.io Studio）
+- **查看模式零干扰**：页面内保持 Notion 原生 `.drawio.svg` 矢量渲染，写回时严格保持 `block_preserve_scale: true` + 精确宽高比例，彻底修掉官方插件保存后变超大裁切图的 Bug；默认导出不透明纯白底板（也支持自适应亮/暗模式），解决点击放大浮层透底重影；**Notion 桌面端、手机端零插件正常查看**；
+- **双击进完整桌面版 draw.io**：单击保持 Notion 原有查看/预览，**双击 `.drawio.svg` 图块**（或点左下角悬浮提示条）即弹出 96% 视口完整版 `embed.diagrams.net`（默认 `ui=kennedy` 中文版，完整图形搜索、便笺本、通用/杂项/高级/箭头全图形库，打开自动居中画布）；
+- **原地即时写回**：支持 **保存（继续画，`Ctrl+S`）** 与 **保存并退出**，导出自包含 `<mxfile>` 源码的 `xmlsvg` 并原地更新当前 Notion 图片块；
+- **一键新建图表**：工具栏弹窗或快捷键 **`Alt+Shift+D`** 在当前光标处插入空白 `.drawio.svg` 并自动弹出完整编辑器。
 
 ---
 
@@ -29,47 +32,57 @@
 
 1. 克隆或下载本仓库到本地：
    ```bash
-   git clone https://github.com/cloudy-liu/notion-drawio-studio.git
+   git clone https://github.com/cloudy-liu/notion-kit.git
    ```
 2. 在 Chrome 地址栏打开 `chrome://extensions/`（Edge 为 `edge://extensions/`）。
-3. 打开右上角的 **「开发者模式」** 开关。
-4. 点击 **「加载已解压的扩展程序」**，选择本项目根目录 `notion-drawio-studio`。
-5. *(建议)* 若此前装过官方 `draw.io for Notion` 插件，先将其关闭或卸载，避免两个插件同时响应点击事件。
-6. 刷新已打开的 `app.notion.com` 或 `www.notion.so` 页面即可使用。
+3. 打开右上角 **「开发者模式」** 开关。
+4. 点击 **「加载已解压的扩展程序」**，选择本项目根目录 `notion-kit`。
+5. *(建议)* 若此前装过官方 `draw.io for Notion` 或旧版 `Notion Draw.io Studio`，先将其关闭或移除，避免重复监听。
+6. 刷新已打开的 `app.notion.com` 或 `www.notion.so` 页面即可生效。
 
 ---
 
-## 使用说明
+## 快捷键与操作一览
 
-| 场景 | 操作方式 |
+| 功能 | 操作方式 |
 |---|---|
-| **正常查看 / 缩放** | 直接浏览或单击图片，保持 Notion 原生体验，完整比例不裁切 |
-| **编辑现有图表** | **双击** Notion 中的 `.drawio.svg` 图片，或点击悬停时左下角出现的 `双击编辑 · draw.io` 按钮 |
-| **保存修改** | 编辑器内按 `Ctrl+S` / 点顶部 **保存**（继续画），或点 **保存并退出** |
-| **新建图表** | 点浏览器工具栏扩展图标 → **＋ 新建 Draw.io 图表**，或在 Notion 页面按 `Alt+Shift+D` |
-| **切换主题 / 语言 / 背景** | 点击扩展图标，在「编辑器偏好」中切换界面主题（Kennedy / Simple / Atlas / Min / Sketch）、语言、导出底色（纯白底 / 自适应亮暗）和四周留白 |
-
-> **提示**：你的图表依然 100% 存储在 Notion 自己的附件空间里，文件名以 `.drawio.svg` 结尾且内嵌完整 `<mxfile>` 源码。即使以后卸载扩展或在没有扩展的设备上，依然可以正常预览，也可以随时下载原图拖进 [app.diagrams.net](https://app.diagrams.net) 或本地 draw.io 客户端继续编辑。
+| **切换右侧目录** | `Alt+Shift+O`，或点目录右上角 `»` / 右侧贴边标签 |
+| **过滤目录章节** | 点目录右上角 🔍 图标输入关键词 |
+| **调整目录宽度** | 拖动目录左侧边缘，或在插件弹窗选择宽度 |
+| **调整页面宽度** | 点工具栏 NotionKit 图标 → 拖动滑块或点 `760 / 960 / 1120 / 1360` |
+| **编辑 Draw.io 图表** | **双击**任意 `.drawio.svg` 图片，或点左下角 `双击编辑 · draw.io` |
+| **新建 Draw.io 图表** | `Alt+Shift+D`，或点工具栏弹窗「＋ 新建图表」/ 拖拽空白图表 |
 
 ---
 
-## 项目结构
+## 项目结构（模块化易扩展）
 
 ```text
-notion-drawio-studio/
-├── manifest.json            # Chrome Manifest V3 清单（零构建步骤，可直接加载）
-├── icons/                   # 扩展图标（16/32/48/128）
+notion-kit/
+├── manifest.json                   # Chrome Manifest V3 清单（零构建，直接加载）
+├── icons/                          # 扩展图标（16/32/48/128）
 ├── src/
-│   ├── svg-utils.js         # 纯函数：SVG 尺寸解析、白底/自适应底板归一化、URL 文件名提取、空白图生成
-│   ├── notion-api.js        # Notion 同源上传与事务提交（block_preserve_scale: true）
-│   ├── editor-modal.js      # Shadow DOM 隔离的全屏/大视窗 draw.io 完整编辑器（proto=json）
-│   ├── content.css          # 浏览态防裁切与亮暗色同步样式
-│   ├── content.js           # 事件委托双击触发、悬浮编辑提示条、新建图表注入
-│   ├── popup.html           # 工具栏弹窗界面
-│   ├── popup.css            # 弹窗样式（亮/暗自适应）
-│   └── popup.js             # 弹窗交互与 chrome.storage.sync 偏好持久化
+│   ├── core/
+│   │   ├── settings.js             # 统一配置模型、chrome.storage.sync 持久化与旧版迁移
+│   │   └── dom-utils.js            # Notion 宿主检测、SPA 路由监听、亮/暗主题同步
+│   ├── features/
+│   │   ├── outline/
+│   │   │   ├── heading-parser.js   # 纯函数：标题树构建、搜索过滤、Scroll Spy、布局计算
+│   │   │   └── index.js            # Shadow DOM 右侧常驻目录、推开让位、拖拽调宽
+│   │   ├── page-width/
+│   │   │   └── index.js            # 全局自定义页面宽度（自动跳过全页数据库）
+│   │   └── drawio/
+│   │       ├── svg-utils.js        # SVG 尺寸解析、白底归一化、mxfile 提取、空白图生成
+│   │       ├── notion-api.js       # Notion 同源上传与 block_preserve_scale: true 事务写回
+│   │       ├── editor-modal.js     # Shadow DOM 隔离的完整版 draw.io 弹窗编辑器
+│   │       └── index.js            # 双击分流、悬浮编辑提示条、新建图表投放
+│   ├── content.css                 # 轻量全局样式（自定义宽、目录让位、SVG 防裁切）
+│   ├── content.js                  # 特性注册与消息路由中枢
+│   └── popup/
+│       ├── popup.html / .css / .js # 统一模块化控制面板
 └── tests/
-    └── svg-utils.test.mjs   # Node.js 内置测试套件（node --test）
+    ├── svg-utils.test.mjs          # Draw.io SVG 与 Notion 格式单元测试
+    └── outline-and-settings.test.mjs # 目录树、Scroll Spy、布局算法与配置单元测试
 ```
 
 ---

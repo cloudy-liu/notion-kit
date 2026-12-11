@@ -1,0 +1,557 @@
+/**
+ * NotionKit Feature Module: Draw.io Full Editor
+ * - Viewing mode: untouched native Notion SVG rendering (full, uncropped).
+ * - Editing mode: double-click (or hover pill click) opens full diagrams.net modal editor.
+ * - Insertion: popup button or Alt+Shift+D inserts a new .drawio.svg and opens editor.
+ */
+(function initDrawioFeature(root) {
+  'use strict';
+
+  const dom = root.NotionKitDom;
+  const svgUtils = root.NotionKitDrawioSvg;
+  const notionApi = root.NotionKitDrawioApi;
+  const modal = root.NotionKitDrawioModal;
+
+  const DOUBLE_CLICK_WINDOW_MS = 260;
+
+  function createDrawioFeature(initialConfig) {
+    const editable = dom.isEditableNotionHost(window.location.hostname);
+    let config = svgUtils.normalizeDrawioConfig(initialConfig);
+    let lastActiveEditable = null;
+    let pendingSingleClick = null;
+    let replayingClick = false;
+    let hoverRaf = 0;
+
+    function isActive() {
+      return editable && config.enabled;
+    }
+
+    function isDrawioImg(el) {
+      if (!el || el.tagName !== 'IMG') return false;
+      const src = el.getAttribute('src') || el.src || '';
+      if (!src || src.startsWith('data:')) return false;
+      return svgUtils.isDrawioSvgFilename(svgUtils.extractFilenameFromUrl(src));
+    }
+
+    function isSeparateControl(target, img) {
+      if (!target || !target.closest) return false;
+      if (target.closest('[contenteditable="true"], input, textarea, figcaption')) {
+        return true;
+      }
+      const nativeBtn = target.closest('button, a');
+      if (nativeBtn && !nativeBtn.contains(img)) {
+        return true;
+      }
+      const roleBtn = target.closest('[role="button"]');
+      if (roleBtn && !roleBtn.contains(img)) {
+        const imgRect = img.getBoundingClientRect();
+        const btnRect = roleBtn.getBoundingClientRect();
+        const coversImage =
+          imgRect.width > 0 &&
+          imgRect.height > 0 &&
+          btnRect.width >= imgRect.width * 0.5 &&
+          btnRect.height >= imgRect.height * 0.5;
+        if (!coversImage) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function findDrawioImageAtPoint(clientX, clientY, target, { allowOverlay = false } = {}) {
+      if (!target || dom.isOwnUiNode(target)) return null;
+
+      let hitImg = null;
+      if (target.tagName === 'IMG' && isDrawioImg(target)) {
+        hitImg = target;
+      }
+
+      if (
+        !hitImg &&
+        typeof document.elementsFromPoint === 'function' &&
+        Number.isFinite(clientX) &&
+        Number.isFinite(clientY)
+      ) {
+        const stack = document.elementsFromPoint(clientX, clientY);
+        for (const el of stack) {
+          if (dom.isOwnUiNode(el)) return null;
+          if (isDrawioImg(el)) {
+            hitImg = el;
+            break;
+          }
+        }
+      }
+
+      if (!hitImg && target.closest) {
+        const container = target.closest('.notion-image-block, figure, [data-block-id]');
+        if (container) {
+          for (const img of container.querySelectorAll('img')) {
+            if (isDrawioImg(img)) {
+              hitImg = img;
+              break;
+            }
+          }
+        }
+      }
+
+      if (!hitImg) return null;
+      if (!allowOverlay && dom.isInsideOverlay(hitImg)) return null;
+      if (isSeparateControl(target, hitImg)) return null;
+      return hitImg;
+    }
+
+    function resolveUnderlyingPageImage(overlayImg) {
+      if (!dom.isInsideOverlay(overlayImg)) return overlayImg;
+      const overlayMeta = notionApi.parseNotionImageMeta(overlayImg);
+      if (!overlayMeta) return null;
+
+      let filenameFallback = null;
+      for (const img of document.querySelectorAll('img')) {
+        if (dom.isInsideOverlay(img) || !isDrawioImg(img)) continue;
+        const meta = notionApi.parseNotionImageMeta(img);
+        if (!meta) continue;
+        if (overlayMeta.blockId && meta.blockId === overlayMeta.blockId) {
+          return img;
+        }
+        if (!filenameFallback && meta.filename === overlayMeta.filename) {
+          filenameFallback = img;
+        }
+      }
+      return filenameFallback;
+    }
+
+    function dismissNotionOverlay() {
+      const esc = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        code: 'Escape',
+        keyCode: 27,
+        which: 27,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.dispatchEvent(esc);
+      window.dispatchEvent(esc);
+    }
+
+    const hoverPill = (() => {
+      let host = null;
+      let btn = null;
+      let currentImg = null;
+      let hideTimer = null;
+
+      function ensureDom() {
+        if (host) return;
+        host = document.createElement('div');
+        host.id = 'notion-kit-drawio-pill';
+        const shadow = host.attachShadow({ mode: 'open' });
+        shadow.innerHTML = `
+          <style>
+            :host { all: initial; }
+            .nk-pill {
+              position: fixed;
+              z-index: 2147483000;
+              display: none;
+              align-items: center;
+              gap: 6px;
+              padding: 5px 11px;
+              border: 1px solid rgba(15, 23, 42, 0.16);
+              border-radius: 999px;
+              background: rgba(255, 255, 255, 0.96);
+              backdrop-filter: blur(6px);
+              color: #1e293b;
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+              font-size: 12px;
+              font-weight: 500;
+              box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+              cursor: pointer;
+              transition: transform 110ms ease, background 110ms ease, border-color 110ms ease;
+            }
+            .nk-pill:hover {
+              background: #ffffff;
+              border-color: #2383e2;
+              color: #1b6ec2;
+              transform: translateY(-1px);
+            }
+            .nk-dot {
+              width: 8px;
+              height: 8px;
+              border-radius: 2px;
+              background: #2383e2;
+            }
+          </style>
+          <button type="button" class="nk-pill" title="双击图表或点击此处打开完整版 draw.io 编辑器">
+            <span class="nk-dot"></span>
+            <span>双击编辑 · draw.io</span>
+          </button>
+        `;
+        btn = shadow.querySelector('.nk-pill');
+        btn.addEventListener('mouseenter', () => {
+          if (hideTimer) {
+            clearTimeout(hideTimer);
+            hideTimer = null;
+          }
+        });
+        btn.addEventListener('mouseleave', () => scheduleHide());
+        btn.addEventListener('click', (evt) => {
+          evt.preventDefault();
+          evt.stopPropagation();
+          const img = currentImg;
+          hide();
+          if (img) openEditorForImage(img);
+        });
+        document.body.appendChild(host);
+      }
+
+      function positionFor(img) {
+        if (!btn || !img || !document.body.contains(img)) {
+          hide();
+          return;
+        }
+        const rect = img.getBoundingClientRect();
+        if (rect.width < 40 || rect.height < 24 || rect.bottom < 0 || rect.top > window.innerHeight) {
+          hide();
+          return;
+        }
+        const left = Math.max(12, Math.min(rect.left + 10, window.innerWidth - 180));
+        const top = Math.max(12, Math.min(rect.bottom - 38, window.innerHeight - 44));
+        btn.style.left = `${Math.round(left)}px`;
+        btn.style.top = `${Math.round(top)}px`;
+        btn.style.display = 'inline-flex';
+      }
+
+      function show(img) {
+        if (!isActive() || modal.isOpen()) return;
+        ensureDom();
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+        currentImg = img;
+        positionFor(img);
+      }
+
+      function scheduleHide() {
+        if (hideTimer) clearTimeout(hideTimer);
+        hideTimer = setTimeout(hide, 220);
+      }
+
+      function hide() {
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+        currentImg = null;
+        if (btn) btn.style.display = 'none';
+      }
+
+      return { show, scheduleHide, hide };
+    })();
+
+    async function openEditorForImage(rawImg) {
+      if (!isActive() || modal.isOpen()) return;
+      const fromOverlay = dom.isInsideOverlay(rawImg);
+      const img = fromOverlay ? resolveUnderlyingPageImage(rawImg) : rawImg;
+      if (!img) return;
+
+      const meta = notionApi.parseNotionImageMeta(img);
+      if (!meta || !svgUtils.isDrawioSvgFilename(meta.filename)) return;
+
+      if (fromOverlay) {
+        dismissNotionOverlay();
+      }
+
+      hoverPill.hide();
+      const prevCursor = img.style.cursor;
+      img.style.cursor = 'wait';
+
+      let svgSource;
+      try {
+        svgSource = await notionApi.fetchSvgSource(meta.url);
+      } catch (err) {
+        img.style.cursor = prevCursor;
+        alert(`无法读取该图表源文件：${err && err.message ? err.message : String(err)}`);
+        return;
+      }
+      img.style.cursor = prevCursor;
+
+      modal.open({
+        filename: meta.filename,
+        svgSource,
+        settings: config,
+        onSave: async ({ svgText, dataUri, width, height }) => {
+          img.dataset.nkPreview = 'true';
+          img.setAttribute('src', dataUri);
+
+          const srcObserver = new MutationObserver(() => {
+            const curSrc = img.getAttribute('src') || '';
+            if (curSrc && !curSrc.startsWith('data:')) {
+              delete img.dataset.nkPreview;
+              srcObserver.disconnect();
+              clearTimeout(cleanupTimer);
+            }
+          });
+          srcObserver.observe(img, { attributes: true, attributeFilter: ['src'] });
+          const cleanupTimer = setTimeout(() => srcObserver.disconnect(), 30000);
+
+          await notionApi.saveDiagramToBlock({
+            blockId: meta.blockId,
+            spaceId: meta.spaceId,
+            userId: meta.userId,
+            filename: meta.filename,
+            svgText,
+            width,
+            height,
+          });
+        },
+        onClose: () => hoverPill.hide(),
+      });
+    }
+
+    function clearPendingSingleClick() {
+      if (pendingSingleClick) {
+        clearTimeout(pendingSingleClick.timer);
+        pendingSingleClick = null;
+      }
+    }
+
+    function findInsertionTarget() {
+      const activePlaceholder = document.querySelectorAll(
+        'div.notranslate[placeholder]:not([placeholder=" "])'
+      );
+      if (activePlaceholder.length > 0) {
+        for (let i = activePlaceholder.length - 1; i >= 0; i--) {
+          if (activePlaceholder[i] === lastActiveEditable) return activePlaceholder[i];
+        }
+        return activePlaceholder[activePlaceholder.length - 1];
+      }
+      if (lastActiveEditable && document.body.contains(lastActiveEditable)) {
+        return lastActiveEditable;
+      }
+      const contentLeaves = document.querySelectorAll('.notion-page-content .notranslate');
+      if (contentLeaves.length > 0) return contentLeaves[contentLeaves.length - 1];
+      const fallback = document.querySelectorAll('.notranslate');
+      return fallback.length > 0 ? fallback[fallback.length - 1] : null;
+    }
+
+    function watchForNewDiagramAndOpen(expectedFilename) {
+      let settled = false;
+      const targetLower = expectedFilename.toLowerCase();
+
+      function tryOpenExisting() {
+        if (settled) return true;
+        for (const img of document.querySelectorAll('img')) {
+          if (dom.isInsideOverlay(img)) continue;
+          const meta = notionApi.parseNotionImageMeta(img);
+          if (
+            meta &&
+            meta.filename.toLowerCase() === targetLower &&
+            meta.blockId &&
+            meta.spaceId
+          ) {
+            settled = true;
+            observer.disconnect();
+            clearTimeout(timer);
+            setTimeout(() => openEditorForImage(img), 250);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      const observer = new MutationObserver(() => tryOpenExisting());
+      observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['src'],
+      });
+      const timer = setTimeout(() => {
+        settled = true;
+        observer.disconnect();
+      }, 20000);
+      tryOpenExisting();
+    }
+
+    function insertNewDiagram() {
+      if (!editable) {
+        return { ok: false, error: '当前页面不支持编辑（仅支持 notion.so / notion.com）。' };
+      }
+      if (!config.enabled) {
+        return { ok: false, error: 'Draw.io 模块已关闭，请先在 NotionKit 弹窗中开启。' };
+      }
+      const target = findInsertionTarget();
+      if (!target) {
+        return { ok: false, error: '未找到可插入位置，请先在 Notion 正文区域点一下光标。' };
+      }
+
+      const filename = svgUtils.makeDiagramFilename('diagram');
+      const svgText = svgUtils.createBlankDiagramSvg({
+        label: config.lang === 'en' ? 'Double-click to edit' : '双击编辑图表',
+        background: config.background,
+      });
+
+      const dt = new DataTransfer();
+      dt.items.add(new File([svgText], filename, { type: 'image/svg+xml' }));
+
+      const rect = target.getBoundingClientRect();
+      const eventInit = {
+        dataTransfer: dt,
+        clientX: rect.left + Math.min(20, rect.width / 2),
+        clientY: rect.top + rect.height / 2,
+        bubbles: true,
+        cancelable: true,
+        view: window,
+      };
+
+      watchForNewDiagramAndOpen(filename);
+      target.dispatchEvent(new DragEvent('dragover', eventInit));
+      target.dispatchEvent(new DragEvent('drop', eventInit));
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+
+      return { ok: true, filename };
+    }
+
+    // Track last clicked Notion text leaf
+    document.addEventListener(
+      'click',
+      (evt) => {
+        const target = evt.target;
+        if (target && target.closest && !dom.isOwnUiNode(target)) {
+          const leaf = target.closest('.notranslate[contenteditable="true"], .notranslate');
+          if (leaf) lastActiveEditable = leaf;
+        }
+      },
+      true
+    );
+
+    // Hover pill detection
+    document.addEventListener(
+      'mousemove',
+      (evt) => {
+        if (!isActive() || modal.isOpen() || hoverRaf) return;
+        const x = evt.clientX;
+        const y = evt.clientY;
+        const target = evt.target;
+        hoverRaf = requestAnimationFrame(() => {
+          hoverRaf = 0;
+          if (!isActive() || dom.isOwnUiNode(target)) return;
+          const img = findDrawioImageAtPoint(x, y, target, { allowOverlay: false });
+          if (img) hoverPill.show(img);
+          else hoverPill.scheduleHide();
+        });
+      },
+      { passive: true }
+    );
+
+    window.addEventListener('scroll', () => hoverPill.hide(), true);
+
+    // Single-click vs double-click disambiguator
+    document.addEventListener(
+      'click',
+      (evt) => {
+        if (!isActive() || modal.isOpen() || replayingClick) return;
+        if (evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey) {
+          return;
+        }
+        const img = findDrawioImageAtPoint(evt.clientX, evt.clientY, evt.target, {
+          allowOverlay: false,
+        });
+        if (!img) return;
+
+        evt.preventDefault();
+        evt.stopPropagation();
+        evt.stopImmediatePropagation();
+
+        if (pendingSingleClick && pendingSingleClick.img === img) {
+          clearPendingSingleClick();
+          openEditorForImage(img);
+          return;
+        }
+
+        clearPendingSingleClick();
+        const target = evt.target;
+        const clientX = evt.clientX;
+        const clientY = evt.clientY;
+        const timer = setTimeout(() => {
+          pendingSingleClick = null;
+          if (!target || !document.body.contains(target) || modal.isOpen()) return;
+          replayingClick = true;
+          try {
+            target.dispatchEvent(
+              new MouseEvent('click', {
+                bubbles: true,
+                cancelable: true,
+                view: window,
+                button: 0,
+                detail: 1,
+                clientX,
+                clientY,
+              })
+            );
+          } finally {
+            replayingClick = false;
+          }
+        }, DOUBLE_CLICK_WINDOW_MS);
+
+        pendingSingleClick = { timer, target, img };
+      },
+      true
+    );
+
+    // Native dblclick fallback (also handles double-clicking inside Notion Lightbox)
+    document.addEventListener(
+      'dblclick',
+      (evt) => {
+        if (!isActive() || modal.isOpen()) return;
+        const img = findDrawioImageAtPoint(evt.clientX, evt.clientY, evt.target, {
+          allowOverlay: true,
+        });
+        if (!img) return;
+
+        clearPendingSingleClick();
+        evt.preventDefault();
+        evt.stopPropagation();
+        evt.stopImmediatePropagation();
+        openEditorForImage(img);
+      },
+      true
+    );
+
+    // Shortcut: Alt+Shift+D inserts a new diagram
+    document.addEventListener(
+      'keydown',
+      (evt) => {
+        if (!isActive() || modal.isOpen()) return;
+        if (evt.altKey && evt.shiftKey && !evt.ctrlKey && !evt.metaKey && evt.code === 'KeyD') {
+          evt.preventDefault();
+          insertNewDiagram();
+        }
+      },
+      true
+    );
+
+    return {
+      updateSettings(nextDrawioConfig) {
+        config = svgUtils.normalizeDrawioConfig(nextDrawioConfig);
+        if (!config.enabled) {
+          hoverPill.hide();
+          clearPendingSingleClick();
+        }
+      },
+      getStatus() {
+        const count = Array.from(document.querySelectorAll('img')).filter(
+          (img) => !dom.isInsideOverlay(img) && isDrawioImg(img)
+        ).length;
+        return { enabled: config.enabled, editable, diagramCount: count };
+      },
+      handleMessage(msg) {
+        if (msg.type === 'nk:insertDiagram') {
+          return insertNewDiagram();
+        }
+        return null;
+      },
+    };
+  }
+
+  root.NotionKitDrawioFeature = { create: createDrawioFeature };
+})(typeof globalThis !== 'undefined' ? globalThis : window);

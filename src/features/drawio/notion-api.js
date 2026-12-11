@@ -1,14 +1,16 @@
 /**
- * Notion web-session storage adapter for Notion Draw.io Studio.
- * Uses same-origin Notion web API endpoints to upload and commit updated .drawio.svg blocks
- * while preserving natural aspect ratio (block_preserve_scale: true).
+ * Notion web-session storage adapter for NotionKit's Draw.io feature.
+ * Uploads updated .drawio.svg bytes and commits block metadata with block_preserve_scale: true.
  */
 (function initNotionApi(root) {
   'use strict';
 
-  const svgUtils = root.NotionDrawioStudioSvg;
+  const svgUtils = root.NotionKitDrawioSvg;
 
   function isEditableNotionHost(hostname) {
+    if (root.NotionKitDom) {
+      return root.NotionKitDom.isEditableNotionHost(hostname);
+    }
     if (!hostname) return false;
     const h = hostname.toLowerCase();
     return (
@@ -110,10 +112,6 @@
     return await res.text();
   }
 
-  /**
-   * Compute Notion image block format args that always preserve the diagram's natural
-   * aspect ratio and prevent oversized/cropped rendering.
-   */
   function buildImageFormatArgs({ url, width, height }) {
     const safeW = Number.isFinite(width) && width > 0 ? Math.round(width) : 640;
     const safeH = Number.isFinite(height) && height > 0 ? Math.round(height) : 360;
@@ -129,9 +127,6 @@
     };
   }
 
-  /**
-   * Upload the updated .drawio.svg bytes and commit the block transaction in Notion.
-   */
   async function saveDiagramToBlock({ blockId, spaceId, userId, filename, svgText, width, height }) {
     if (!blockId || !spaceId) {
       throw new Error(
@@ -145,7 +140,6 @@
       ? filename
       : `${(filename || 'diagram').replace(/\.svg$/i, '')}.drawio.svg`;
 
-    // 1. Request presigned upload URL from Notion
     const uploadInfo = await postNotionJson('getUploadFileUrl', {
       bucket: 'secure',
       name: safeFilename,
@@ -159,7 +153,6 @@
       },
     });
 
-    // 2. Sync block version prior to write
     await postNotionJson('syncRecordValuesSpace', {
       requests: [
         {
@@ -173,7 +166,6 @@
       ],
     });
 
-    // 3. Upload SVG bytes to signed S3 URL
     const putHeaders = { 'Content-Type': 'image/svg+xml' };
     if (Array.isArray(uploadInfo.putHeaders)) {
       for (const h of uploadInfo.putHeaders) {
@@ -192,7 +184,6 @@
       throw new Error(`Upload to storage failed (HTTP ${putRes.status})`);
     }
 
-    // 4. Commit updated source, filename, and aspect-preserving format to Notion
     const fileUrl = uploadInfo.url;
     const sizeLabel = `${(Math.round((byteLength / 1024) * 10) / 10).toFixed(1)}KB`;
     const formatArgs = buildImageFormatArgs({ url: fileUrl, width, height });
@@ -278,5 +269,5 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = api;
   }
-  root.NotionDrawioStudioApi = api;
+  root.NotionKitDrawioApi = api;
 })(typeof globalThis !== 'undefined' ? globalThis : window);
