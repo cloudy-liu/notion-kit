@@ -152,36 +152,40 @@
               z-index: 2147483000;
               display: none;
               align-items: center;
-              gap: 6px;
-              padding: 5px 11px;
-              border: 1px solid rgba(15, 23, 42, 0.16);
-              border-radius: 999px;
-              background: rgba(255, 255, 255, 0.96);
-              backdrop-filter: blur(6px);
-              color: #1e293b;
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+              gap: 5px;
+              height: 26px;
+              padding: 0 8px;
+              border: 0;
+              border-radius: 6px;
+              background: rgba(255, 255, 255, 0.94);
+              color: #37352f;
+              font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
               font-size: 12px;
               font-weight: 500;
-              box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+              line-height: 1;
+              box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.08), 0 2px 4px rgba(15, 15, 15, 0.08);
               cursor: pointer;
-              transition: transform 110ms ease, background 110ms ease, border-color 110ms ease;
+              transition: background 100ms ease, color 100ms ease;
             }
             .nk-pill:hover {
-              background: #ffffff;
-              border-color: #2383e2;
-              color: #1b6ec2;
-              transform: translateY(-1px);
+              background: #f7f7f5;
             }
-            .nk-dot {
-              width: 8px;
-              height: 8px;
-              border-radius: 2px;
-              background: #2383e2;
+            .nk-pill.is-dark {
+              background: rgba(37, 37, 37, 0.94);
+              color: rgba(255, 255, 255, 0.88);
+              box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 2px 6px rgba(0, 0, 0, 0.36);
+            }
+            .nk-pill.is-dark:hover {
+              background: #323232;
+            }
+            .nk-pill svg {
+              opacity: 0.76;
+              flex-shrink: 0;
             }
           </style>
-          <button type="button" class="nk-pill" title="双击图表或点击此处打开完整版 draw.io 编辑器">
-            <span class="nk-dot"></span>
-            <span>双击编辑 · draw.io</span>
+          <button type="button" class="nk-pill" title="双击图表或点击编辑（完整版 Draw.io）">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.4a1.4 1.4 0 0 1 2 2L5.6 12.2l-2.8.8.8-2.8 7.8-7.8Z"/></svg>
+            <span>编辑</span>
           </button>
         `;
         btn = shadow.querySelector('.nk-pill');
@@ -212,8 +216,9 @@
           hide();
           return;
         }
-        const left = Math.max(12, Math.min(rect.left + 10, window.innerWidth - 180));
-        const top = Math.max(12, Math.min(rect.bottom - 38, window.innerHeight - 44));
+        btn.classList.toggle('is-dark', Boolean(dom && dom.isNotionDarkTheme && dom.isNotionDarkTheme()));
+        const left = Math.max(12, Math.min(rect.left + 8, window.innerWidth - 96));
+        const top = Math.max(52, Math.min(rect.top + 8, window.innerHeight - 36));
         btn.style.left = `${Math.round(left)}px`;
         btn.style.top = `${Math.round(top)}px`;
         btn.style.display = 'inline-flex';

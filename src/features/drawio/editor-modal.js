@@ -5,12 +5,13 @@
 (function initEditorModal(root) {
   'use strict';
 
+  const dom = root.NotionKitDom;
   const svgUtils = root.NotionKitDrawioSvg;
 
   const MODAL_CSS = `
     :host {
       all: initial;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     }
     * {
       box-sizing: border-box;
@@ -19,34 +20,60 @@
       position: fixed;
       inset: 0;
       z-index: 2147483640;
-      background: rgba(15, 23, 42, 0.62);
-      backdrop-filter: blur(4px);
+      background: rgba(15, 15, 15, 0.56);
       display: flex;
       align-items: center;
       justify-content: center;
       padding: 16px;
-      animation: nkFadeIn 140ms ease-out;
+      animation: nkFadeIn 130ms ease-out;
     }
     @keyframes nkFadeIn {
       from { opacity: 0; }
       to { opacity: 1; }
     }
     .nk-dialog {
+      --bg: #ffffff;
+      --ink: #37352f;
+      --ink-2: rgba(55, 53, 47, 0.58);
+      --ink-3: rgba(55, 53, 47, 0.42);
+      --slash: rgba(55, 53, 47, 0.25);
+      --line: rgba(55, 53, 47, 0.09);
+      --hover: rgba(55, 53, 47, 0.06);
+      --blue: #2383e2;
+      --blue-hover: #1b73cb;
+      --shadow: 0 0 0 1px rgba(15, 15, 15, 0.08), 0 18px 48px rgba(15, 15, 15, 0.28);
+      --err-bg: #fdf2f2;
+      --err-line: rgba(212, 76, 71, 0.22);
+      --err-ink: #b93834;
       width: min(96vw, 1920px);
       height: 94vh;
-      background: #ffffff;
+      background: var(--bg);
+      color: var(--ink);
       border-radius: 10px;
       overflow: hidden;
       display: flex;
       flex-direction: column;
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(15, 23, 42, 0.12);
+      box-shadow: var(--shadow);
+    }
+    .nk-dialog.is-dark {
+      --bg: #191919;
+      --ink: rgba(255, 255, 255, 0.88);
+      --ink-2: rgba(255, 255, 255, 0.58);
+      --ink-3: rgba(255, 255, 255, 0.4);
+      --slash: rgba(255, 255, 255, 0.24);
+      --line: rgba(255, 255, 255, 0.09);
+      --hover: rgba(255, 255, 255, 0.07);
+      --shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 22px 54px rgba(0, 0, 0, 0.56);
+      --err-bg: rgba(212, 76, 71, 0.14);
+      --err-line: rgba(212, 76, 71, 0.28);
+      --err-ink: #f38b87;
     }
     .nk-header {
       height: 44px;
       min-height: 44px;
-      padding: 0 14px;
-      background: #f8fafc;
-      border-bottom: 1px solid #e2e8f0;
+      padding: 0 12px 0 14px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--line);
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -56,104 +83,109 @@
     .nk-title-group {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 7px;
       min-width: 0;
     }
-    .nk-brand-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
-      background: #2383e2;
+    .nk-crumb-ico {
+      color: var(--ink-2);
       flex-shrink: 0;
     }
     .nk-brand {
       font-size: 13px;
-      font-weight: 600;
-      color: #0f172a;
+      font-weight: 400;
+      color: var(--ink-2);
       white-space: nowrap;
     }
+    .nk-slash {
+      font-size: 13px;
+      color: var(--slash);
+    }
     .nk-filename {
-      font-size: 12px;
-      color: #475569;
-      background: #e2e8f0;
-      padding: 2px 8px;
-      border-radius: 999px;
-      max-width: 320px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+      max-width: 340px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .nk-status {
+      margin-left: 6px;
       font-size: 12px;
-      color: #64748b;
+      color: var(--ink-3);
       white-space: nowrap;
     }
     .nk-status.is-saving {
-      color: #d97706;
-      font-weight: 500;
+      color: #c9811a;
     }
     .nk-status.is-saved {
-      color: #15803d;
-      font-weight: 500;
+      color: #2f855a;
     }
     .nk-status.is-error {
-      color: #dc2626;
-      font-weight: 500;
+      color: #d44c47;
     }
     .nk-actions {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 4px;
       flex-shrink: 0;
     }
-    .nk-chip {
-      font-size: 11px;
-      color: #475569;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 6px;
-      padding: 3px 8px;
+    .nk-meta-hint {
+      font-size: 12px;
+      color: var(--ink-3);
+      padding: 0 8px;
       white-space: nowrap;
     }
     .nk-btn {
       appearance: none;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #1e293b;
-      font-size: 12px;
-      font-weight: 500;
-      padding: 5px 12px;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 400;
+      height: 28px;
+      padding: 0 10px;
       border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       cursor: pointer;
-      transition: background 120ms ease, border-color 120ms ease, opacity 120ms ease;
+      transition: background 100ms ease, opacity 100ms ease;
     }
     .nk-btn:hover:not(:disabled) {
-      background: #f1f5f9;
-      border-color: #94a3b8;
+      background: var(--hover);
     }
     .nk-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
+      opacity: 0.4;
+      cursor: default;
     }
     .nk-btn-primary {
-      background: #2383e2;
-      border-color: #2383e2;
+      background: var(--blue);
       color: #ffffff;
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 0 11px;
+      margin-left: 2px;
     }
     .nk-btn-primary:hover:not(:disabled) {
-      background: #1b6ec2;
-      border-color: #1b6ec2;
+      background: var(--blue-hover);
     }
     .nk-btn-close {
-      padding: 5px 9px;
-      color: #475569;
+      width: 28px;
+      padding: 0;
+      color: var(--ink-2);
+      margin-left: 2px;
+    }
+    .nk-btn-close:hover:not(:disabled) {
+      color: var(--ink);
     }
     .nk-error-banner {
       display: none;
       padding: 8px 14px;
-      background: #fef2f2;
-      border-bottom: 1px solid #fecaca;
-      color: #991b1b;
+      background: var(--err-bg);
+      border-bottom: 1px solid var(--err-line);
+      color: var(--err-ink);
       font-size: 12px;
       line-height: 1.4;
     }
@@ -181,8 +213,8 @@
       align-items: center;
       justify-content: center;
       gap: 10px;
-      background: rgba(255, 255, 255, 0.92);
-      color: #334155;
+      background: var(--bg);
+      color: var(--ink-2);
       font-size: 13px;
       pointer-events: none;
       transition: opacity 160ms ease;
@@ -192,10 +224,10 @@
       visibility: hidden;
     }
     .nk-spinner {
-      width: 24px;
-      height: 24px;
-      border: 2.5px solid #e2e8f0;
-      border-top-color: #2383e2;
+      width: 20px;
+      height: 20px;
+      border: 2px solid var(--line);
+      border-top-color: var(--ink-2);
       border-radius: 50%;
       animation: nkSpin 750ms linear infinite;
     }
@@ -259,23 +291,27 @@
     styleEl.textContent = MODAL_CSS;
     shadow.appendChild(styleEl);
 
-    const bgLabel = cfg.background === 'white' ? '导出: 纯白底' : '导出: 自适应亮/暗';
+    const bgLabel = cfg.background === 'white' ? '白底导出' : '自适应导出';
+    const isDark = Boolean(dom && dom.isNotionDarkTheme && dom.isNotionDarkTheme());
     const backdrop = document.createElement('div');
     backdrop.className = 'nk-backdrop';
     backdrop.innerHTML = `
-      <div class="nk-dialog" role="dialog" aria-modal="true" aria-label="NotionKit Draw.io Editor">
+      <div class="nk-dialog${isDark ? ' is-dark' : ''}" role="dialog" aria-modal="true" aria-label="Draw.io 编辑器">
         <div class="nk-header">
           <div class="nk-title-group">
-            <span class="nk-brand-dot"></span>
-            <span class="nk-brand">NotionKit · Draw.io</span>
+            <svg class="nk-crumb-ico" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"><rect x="2" y="2.5" width="4.5" height="3.5" rx="0.8"/><rect x="9.5" y="10" width="4.5" height="3.5" rx="0.8"/><path d="M6.5 4.25h2a1.5 1.5 0 0 1 1.5 1.5v2.75" stroke-linecap="round"/><path d="M9.5 11.75h-2a1.5 1.5 0 0 1-1.5-1.5V6" stroke-linecap="round"/></svg>
+            <span class="nk-brand">Draw.io</span>
+            <span class="nk-slash">/</span>
             <span class="nk-filename"></span>
-            <span class="nk-status">正在加载完整编辑器…</span>
+            <span class="nk-status">正在载入…</span>
           </div>
           <div class="nk-actions">
-            <span class="nk-chip"></span>
+            <span class="nk-meta-hint"></span>
             <button type="button" class="nk-btn" data-action="save" disabled>保存</button>
             <button type="button" class="nk-btn nk-btn-primary" data-action="save-exit" disabled>保存并退出</button>
-            <button type="button" class="nk-btn nk-btn-close" data-action="close" title="关闭 (Esc)">✕</button>
+            <button type="button" class="nk-btn nk-btn-close" data-action="close" title="关闭 (Esc)">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+            </button>
           </div>
         </div>
         <div class="nk-error-banner"></div>
@@ -283,7 +319,7 @@
           <iframe class="nk-iframe" allow="clipboard-read; clipboard-write"></iframe>
           <div class="nk-loading">
             <div class="nk-spinner"></div>
-            <div>正在载入完整版 draw.io 编辑器…</div>
+            <div>正在载入完整版 Draw.io…</div>
           </div>
         </div>
       </div>
@@ -292,7 +328,7 @@
 
     const filenameEl = backdrop.querySelector('.nk-filename');
     const statusEl = backdrop.querySelector('.nk-status');
-    const chipEl = backdrop.querySelector('.nk-chip');
+    const hintEl = backdrop.querySelector('.nk-meta-hint');
     const errorBanner = backdrop.querySelector('.nk-error-banner');
     const saveBtn = backdrop.querySelector('[data-action="save"]');
     const saveExitBtn = backdrop.querySelector('[data-action="save-exit"]');
@@ -302,7 +338,7 @@
 
     filenameEl.textContent = filename || 'diagram.drawio.svg';
     filenameEl.title = filename || 'diagram.drawio.svg';
-    chipEl.textContent = bgLabel;
+    hintEl.textContent = bgLabel;
 
     let ready = false;
     let saving = false;

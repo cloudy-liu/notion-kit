@@ -14,46 +14,53 @@
   const OUTLINE_CSS = `
     :host {
       all: initial;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
     }
     * {
       box-sizing: border-box;
     }
     .nk-outline {
-      --bg: rgba(255, 255, 255, 0.92);
-      --bg-hover: rgba(55, 53, 47, 0.06);
-      --bg-active: rgba(35, 131, 226, 0.1);
-      --border: rgba(55, 53, 47, 0.09);
-      --text: rgba(55, 53, 47, 0.86);
-      --text-muted: rgba(55, 53, 47, 0.5);
-      --accent: #2383e2;
-      --shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      --bg-hover: rgba(55, 53, 47, 0.055);
+      --bg-active: rgba(55, 53, 47, 0.06);
+      --line: rgba(55, 53, 47, 0.09);
+      --resize-hover: rgba(55, 53, 47, 0.16);
+      --input-bg: rgba(242, 241, 238, 0.72);
+      --input-border: rgba(55, 53, 47, 0.12);
+      --text-strong: #37352f;
+      --text-h1: rgba(55, 53, 47, 0.72);
+      --text-h2: rgba(55, 53, 47, 0.58);
+      --text-h3: rgba(55, 53, 47, 0.46);
+      --text-muted: rgba(55, 53, 47, 0.45);
+      --scroll-thumb: rgba(55, 53, 47, 0.12);
+      --focus-blue: #2383e2;
       position: fixed;
-      top: 56px;
+      top: 64px;
       right: 20px;
       max-height: calc(100vh - 124px);
       width: 240px;
       z-index: 2147482000;
       display: none;
       flex-direction: column;
-      background: var(--bg);
-      backdrop-filter: blur(8px);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      box-shadow: var(--shadow);
-      color: var(--text);
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+      color: var(--text-h1);
       overflow: hidden;
-      transition: opacity 140ms ease, transform 140ms ease;
+      transition: opacity 140ms ease;
     }
     .nk-outline.is-dark {
-      --bg: rgba(28, 28, 28, 0.92);
-      --bg-hover: rgba(255, 255, 255, 0.07);
-      --bg-active: rgba(82, 156, 202, 0.18);
-      --border: rgba(255, 255, 255, 0.1);
-      --text: rgba(255, 255, 255, 0.85);
-      --text-muted: rgba(255, 255, 255, 0.45);
-      --accent: #529cca;
-      --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+      --bg-hover: rgba(255, 255, 255, 0.055);
+      --bg-active: rgba(255, 255, 255, 0.075);
+      --line: rgba(255, 255, 255, 0.09);
+      --resize-hover: rgba(255, 255, 255, 0.18);
+      --input-bg: rgba(255, 255, 255, 0.055);
+      --input-border: rgba(255, 255, 255, 0.12);
+      --text-strong: rgba(255, 255, 255, 0.9);
+      --text-h1: rgba(255, 255, 255, 0.7);
+      --text-h2: rgba(255, 255, 255, 0.55);
+      --text-h3: rgba(255, 255, 255, 0.42);
+      --text-muted: rgba(255, 255, 255, 0.42);
+      --scroll-thumb: rgba(255, 255, 255, 0.14);
     }
     .nk-outline.is-visible {
       display: flex;
@@ -61,50 +68,53 @@
     .nk-resize-handle {
       position: absolute;
       left: 0;
-      top: 0;
-      bottom: 0;
+      top: 4px;
+      bottom: 4px;
       width: 5px;
       cursor: col-resize;
       z-index: 2;
     }
-    .nk-resize-handle:hover,
-    .nk-resize-handle.is-dragging {
-      background: rgba(35, 131, 226, 0.25);
+    .nk-resize-handle::after {
+      content: "";
+      position: absolute;
+      left: 1px;
+      top: 0;
+      bottom: 0;
+      width: 1.5px;
+      border-radius: 1px;
+      background: transparent;
+      transition: background 120ms ease;
+    }
+    .nk-resize-handle:hover::after,
+    .nk-resize-handle.is-dragging::after {
+      background: var(--resize-hover);
     }
     .nk-header {
-      height: 36px;
-      min-height: 36px;
-      padding: 0 8px 0 12px;
-      border-bottom: 1px solid var(--border);
+      height: 28px;
+      min-height: 28px;
+      padding: 0 2px 0 12px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
       user-select: none;
     }
-    .nk-title-wrap {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-    }
     .nk-title {
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--text);
-      letter-spacing: 0.01em;
-    }
-    .nk-count {
-      font-size: 10.5px;
+      font-size: 11.5px;
+      font-weight: 500;
       color: var(--text-muted);
-      background: var(--bg-hover);
-      padding: 1px 6px;
-      border-radius: 999px;
+      letter-spacing: 0.01em;
     }
     .nk-header-btns {
       display: flex;
       align-items: center;
       gap: 2px;
+      opacity: 0.45;
+      transition: opacity 140ms ease;
+    }
+    .nk-outline:hover .nk-header-btns,
+    .nk-header-btns.is-active {
+      opacity: 1;
     }
     .nk-icon-btn {
       appearance: none;
@@ -118,52 +128,76 @@
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      font-size: 12px;
-      transition: background 110ms ease, color 110ms ease;
+      padding: 0;
+      transition: background 100ms ease, color 100ms ease;
     }
     .nk-icon-btn:hover,
     .nk-icon-btn.is-active {
       background: var(--bg-hover);
-      color: var(--text);
+      color: var(--text-strong);
     }
     .nk-search-bar {
       display: none;
-      padding: 6px 8px;
-      border-bottom: 1px solid var(--border);
+      padding: 4px 4px 6px 10px;
     }
     .nk-search-bar.is-open {
       display: block;
     }
+    .nk-search-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .nk-search-ico {
+      position: absolute;
+      left: 8px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
     .nk-search-input {
       width: 100%;
-      padding: 5px 8px;
-      border: 1px solid var(--border);
+      height: 28px;
+      padding: 0 8px 0 26px;
+      border: 1px solid var(--input-border);
       border-radius: 6px;
-      background: transparent;
-      color: var(--text);
+      background: var(--input-bg);
+      color: var(--text-strong);
+      font-family: inherit;
       font-size: 12px;
       outline: none;
+      transition: border-color 110ms ease, box-shadow 110ms ease;
+    }
+    .nk-search-input::placeholder {
+      color: var(--text-muted);
     }
     .nk-search-input:focus {
-      border-color: var(--accent);
+      border-color: var(--focus-blue);
+      box-shadow: 0 0 0 2px rgba(35, 131, 226, 0.22);
     }
     .nk-list {
       flex: 1;
       overflow-y: auto;
-      padding: 6px 6px 12px;
+      padding: 2px 4px 12px 6px;
       scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    .nk-list:hover {
+      scrollbar-color: var(--scroll-thumb) transparent;
     }
     .nk-list::-webkit-scrollbar {
-      width: 5px;
+      width: 4px;
     }
     .nk-list::-webkit-scrollbar-thumb {
-      background: var(--border);
+      background: transparent;
       border-radius: 999px;
+    }
+    .nk-list:hover::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
     }
     .nk-node-row {
       display: flex;
       align-items: flex-start;
-      gap: 2px;
+      gap: 1px;
       border-radius: 6px;
       position: relative;
       transition: background 100ms ease;
@@ -174,35 +208,36 @@
     .nk-node-row.is-active {
       background: var(--bg-active);
     }
-    .nk-node-row.is-active::before {
-      content: "";
-      position: absolute;
-      left: 0;
-      top: 5px;
-      bottom: 5px;
-      width: 2.5px;
-      border-radius: 2px;
-      background: var(--accent);
-    }
     .nk-chevron {
       appearance: none;
       border: 0;
       background: transparent;
       color: var(--text-muted);
       width: 18px;
-      height: 24px;
+      height: 25px;
       padding: 0;
       flex-shrink: 0;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      font-size: 10px;
       border-radius: 4px;
+      opacity: 0.55;
+      transition: opacity 100ms ease, background 100ms ease, color 100ms ease;
+    }
+    .nk-node-row:hover .nk-chevron,
+    .nk-node-row.is-active .nk-chevron {
+      opacity: 0.9;
     }
     .nk-chevron:hover {
-      color: var(--text);
+      color: var(--text-strong);
       background: var(--bg-hover);
+    }
+    .nk-chevron svg {
+      transition: transform 110ms ease;
+    }
+    .nk-chevron.is-collapsed svg {
+      transform: rotate(-90deg);
     }
     .nk-chevron-spacer {
       width: 18px;
@@ -212,34 +247,43 @@
       appearance: none;
       border: 0;
       background: transparent;
-      color: inherit;
+      color: var(--text-h1);
       text-align: left;
       flex: 1;
       min-width: 0;
-      padding: 4px 6px 4px 2px;
+      padding: 4px 8px 4px 2px;
       font-family: inherit;
-      font-size: 12.5px;
-      line-height: 1.45;
+      font-size: 13px;
+      line-height: 1.42;
       cursor: pointer;
       overflow: hidden;
       display: -webkit-box;
       -webkit-line-clamp: 2;
       -webkit-box-orient: vertical;
       word-break: break-word;
+      transition: color 100ms ease;
     }
     .nk-level-1 > .nk-node-row .nk-item-btn {
-      font-weight: 500;
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--text-h1);
     }
     .nk-level-2 > .nk-node-row .nk-item-btn {
-      font-size: 12px;
-      color: var(--text);
+      font-size: 12.5px;
+      color: var(--text-h2);
     }
     .nk-level-3 > .nk-node-row .nk-item-btn {
-      font-size: 11.5px;
-      color: var(--text-muted);
+      font-size: 12px;
+      color: var(--text-h3);
+    }
+    .nk-node-row:hover .nk-item-btn {
+      color: var(--text-strong);
     }
     .nk-node-row.is-active .nk-item-btn {
-      color: var(--accent);
+      color: var(--text-strong);
+      font-weight: 500;
+    }
+    .nk-level-1 > .nk-node-row.is-active .nk-item-btn {
       font-weight: 600;
     }
     .nk-children {
@@ -249,52 +293,57 @@
       display: none;
     }
     .nk-empty {
-      padding: 18px 10px;
-      text-align: center;
+      padding: 16px 10px;
+      text-align: left;
       font-size: 12px;
       color: var(--text-muted);
     }
 
-    /* Slim right-edge tab shown when Outline is collapsed */
+    /* Native Notion right-edge indicator bars shown when Outline is collapsed */
     .nk-tab {
-      --bg: rgba(255, 255, 255, 0.94);
-      --border: rgba(55, 53, 47, 0.14);
-      --text: rgba(55, 53, 47, 0.78);
+      --bar: rgba(55, 53, 47, 0.24);
+      --bar-hover: rgba(55, 53, 47, 0.65);
+      --tab-hover: rgba(55, 53, 47, 0.055);
       position: fixed;
-      top: 116px;
-      right: 0;
+      top: 124px;
+      right: 14px;
       z-index: 2147482000;
       display: none;
       flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      padding: 9px 7px;
-      border: 1px solid var(--border);
-      border-right: 0;
-      border-radius: 8px 0 0 8px;
-      background: var(--bg);
-      backdrop-filter: blur(8px);
-      color: var(--text);
-      box-shadow: -2px 2px 10px rgba(15, 23, 42, 0.08);
+      align-items: flex-end;
+      gap: 6px;
+      padding: 10px 8px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
       cursor: pointer;
-      transition: background 110ms ease, padding-right 110ms ease;
+      transition: background 120ms ease;
     }
     .nk-tab.is-dark {
-      --bg: rgba(32, 32, 32, 0.94);
-      --border: rgba(255, 255, 255, 0.14);
-      --text: rgba(255, 255, 255, 0.8);
+      --bar: rgba(255, 255, 255, 0.26);
+      --bar-hover: rgba(255, 255, 255, 0.72);
+      --tab-hover: rgba(255, 255, 255, 0.07);
     }
     .nk-tab.is-visible {
       display: flex;
     }
     .nk-tab:hover {
-      padding-right: 10px;
+      background: var(--tab-hover);
     }
-    .nk-tab-count {
-      font-size: 10px;
-      font-weight: 600;
-      opacity: 0.72;
+    .nk-bar {
+      display: block;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--bar);
+      transition: background 120ms ease;
     }
+    .nk-tab:hover .nk-bar {
+      background: var(--bar-hover);
+    }
+    .nk-bar-1 { width: 16px; }
+    .nk-bar-2 { width: 11px; }
+    .nk-bar-3 { width: 14px; }
+    .nk-bar-4 { width: 9px; }
   `;
 
   function createOutlineFeature(initialConfig, { onWidthPersist } = {}) {
@@ -328,21 +377,21 @@
     panel.innerHTML = `
       <div class="nk-resize-handle" title="拖动调整目录宽度"></div>
       <div class="nk-header">
-        <div class="nk-title-wrap">
-          <span class="nk-title">目录</span>
-          <span class="nk-count">0</span>
-        </div>
+        <span class="nk-title">目录</span>
         <div class="nk-header-btns">
-          <button type="button" class="nk-icon-btn" data-action="search" title="筛选章节">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <button type="button" class="nk-icon-btn" data-action="search" title="筛选目录">
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7.2" cy="7.2" r="4.6"/><path d="M10.8 10.8L14 14"/></svg>
           </button>
           <button type="button" class="nk-icon-btn" data-action="collapse" title="收起目录 (Alt+Shift+O)">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="13 17 18 12 13 7"/><polyline points="6 17 11 12 6 7"/></svg>
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5L12 8l-3.5 3.5"/><path d="M4.5 4.5L8 8l-3.5 3.5"/></svg>
           </button>
         </div>
       </div>
       <div class="nk-search-bar">
-        <input type="text" class="nk-search-input" placeholder="过滤章节标题…" />
+        <div class="nk-search-wrap">
+          <svg class="nk-search-ico" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7.2" cy="7.2" r="4.6"/><path d="M10.8 10.8L14 14"/></svg>
+          <input type="text" class="nk-search-input" placeholder="筛选目录…" />
+        </div>
       </div>
       <nav class="nk-list"></nav>
     `;
@@ -350,23 +399,25 @@
     const tabBtn = document.createElement('button');
     tabBtn.type = 'button';
     tabBtn.className = 'nk-tab';
+    tabBtn.setAttribute('aria-label', '展开目录');
     tabBtn.title = '展开目录 (Alt+Shift+O)';
     tabBtn.innerHTML = `
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="15" y2="12"/><line x1="4" y1="18" x2="18" y2="18"/></svg>
-      <span class="nk-tab-count">0</span>
+      <span class="nk-bar nk-bar-1"></span>
+      <span class="nk-bar nk-bar-2"></span>
+      <span class="nk-bar nk-bar-3"></span>
+      <span class="nk-bar nk-bar-4"></span>
     `;
 
     shadow.appendChild(panel);
     shadow.appendChild(tabBtn);
 
     const resizeHandle = panel.querySelector('.nk-resize-handle');
-    const countEl = panel.querySelector('.nk-count');
+    const headerBtns = panel.querySelector('.nk-header-btns');
     const searchBtn = panel.querySelector('[data-action="search"]');
     const collapseBtn = panel.querySelector('[data-action="collapse"]');
     const searchBar = panel.querySelector('.nk-search-bar');
     const searchInput = panel.querySelector('.nk-search-input');
     const listEl = panel.querySelector('.nk-list');
-    const tabCountEl = tabBtn.querySelector('.nk-tab-count');
 
     function ensureMounted() {
       if (!document.body.contains(host)) {
@@ -542,7 +593,7 @@
         tabBtn.classList.add('is-visible');
         docEl.classList.remove('nk-outline-push');
         docEl.style.removeProperty('--nk-outline-push');
-        restoreNativeToc();
+        syncNativeTocVisibility(true);
       } else {
         tabBtn.classList.remove('is-visible');
         panel.classList.add('is-visible');
@@ -586,8 +637,6 @@
       const filtered = parser.filterHeadingTree(tree, filterQuery);
       const hasQuery = Boolean(filterQuery.trim());
 
-      countEl.textContent = String(headings.length);
-      tabCountEl.textContent = String(headings.length);
       listEl.innerHTML = '';
 
       if (filtered.length === 0) {
@@ -612,8 +661,9 @@
         if (hasChildren) {
           const chev = document.createElement('button');
           chev.type = 'button';
-          chev.className = 'nk-chevron';
-          chev.textContent = isCollapsed ? '▸' : '▾';
+          chev.className = 'nk-chevron' + (isCollapsed ? ' is-collapsed' : '');
+          chev.innerHTML =
+            '<svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor"><path d="M2.2 4.1L6 8.2L9.8 4.1H2.2Z"/></svg>';
           chev.title = isCollapsed ? '展开子章节' : '折叠子章节';
           chev.addEventListener('click', (evt) => {
             evt.stopPropagation();
@@ -750,6 +800,7 @@
       searchOpen = !searchOpen;
       searchBar.classList.toggle('is-open', searchOpen);
       searchBtn.classList.toggle('is-active', searchOpen);
+      headerBtns.classList.toggle('is-active', searchOpen);
       if (searchOpen) {
         searchInput.focus();
       } else {

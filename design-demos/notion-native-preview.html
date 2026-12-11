@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NotionKit — Notion Native UI Interactive Preview</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --sidebar: #f7f7f5;
+      --popover: #ffffff;
+      --ink: #37352f;
+      --ink-2: rgba(55, 53, 47, 0.65);
+      --ink-3: rgba(55, 53, 47, 0.45);
+      --ink-h1: rgba(55, 53, 47, 0.72);
+      --ink-h2: rgba(55, 53, 47, 0.58);
+      --ink-h3: rgba(55, 53, 47, 0.46);
+      --slash: rgba(55, 53, 47, 0.25);
+      --line: rgba(55, 53, 47, 0.09);
+      --hover: rgba(55, 53, 47, 0.06);
+      --active: rgba(55, 53, 47, 0.06);
+      --tile-active: rgba(55, 53, 47, 0.045);
+      --input-bg: rgba(242, 241, 238, 0.72);
+      --input-border: rgba(55, 53, 47, 0.12);
+      --code-bg: #f7f6f3;
+      --blue: #2383e2;
+      --blue-hover: #1b73cb;
+      --track-off: rgba(135, 131, 120, 0.3);
+      --bar: rgba(55, 53, 47, 0.24);
+      --bar-hover: rgba(55, 53, 47, 0.65);
+      --pop-shadow: 0 0 0 1px rgba(15, 15, 15, 0.06), 0 4px 16px rgba(15, 15, 15, 0.1), 0 12px 32px rgba(15, 15, 15, 0.06);
+      --btn-shadow: 0 0 0 1px rgba(15, 15, 15, 0.08), 0 2px 4px rgba(15, 15, 15, 0.08);
+      --btn-bg: rgba(255, 255, 255, 0.94);
+      --btn-bg-hover: #f7f7f5;
+      --page-width: 960px;
+    }
+
+    body.dark {
+      --bg: #191919;
+      --sidebar: #202020;
+      --popover: #252525;
+      --ink: rgba(255, 255, 255, 0.88);
+      --ink-2: rgba(255, 255, 255, 0.6);
+      --ink-3: rgba(255, 255, 255, 0.42);
+      --ink-h1: rgba(255, 255, 255, 0.7);
+      --ink-h2: rgba(255, 255, 255, 0.55);
+      --ink-h3: rgba(255, 255, 255, 0.42);
+      --slash: rgba(255, 255, 255, 0.24);
+      --line: rgba(255, 255, 255, 0.09);
+      --hover: rgba(255, 255, 255, 0.06);
+      --active: rgba(255, 255, 255, 0.075);
+      --tile-active: rgba(255, 255, 255, 0.055);
+      --input-bg: rgba(255, 255, 255, 0.055);
+      --input-border: rgba(255, 255, 255, 0.12);
+      --code-bg: #242424;
+      --track-off: rgba(255, 255, 255, 0.18);
+      --bar: rgba(255, 255, 255, 0.26);
+      --bar-hover: rgba(255, 255, 255, 0.72);
+      --pop-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 10px 30px rgba(0, 0, 0, 0.45);
+      --btn-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 2px 6px rgba(0, 0, 0, 0.36);
+      --btn-bg: rgba(37, 37, 37, 0.94);
+      --btn-bg-hover: #323232;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .app { display: flex; height: 100vh; width: 100vw; }
+
+    /* Notion left sidebar */
+    .sidebar {
+      width: 220px;
+      flex-shrink: 0;
+      background: var(--sidebar);
+      border-right: 1px solid var(--line);
+      padding: 12px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-size: 13px;
+    }
+    .sb-ws {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px 10px;
+      font-weight: 600;
+      font-size: 13.5px;
+    }
+    .sb-badge {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      background: var(--hover);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      color: var(--ink-2);
+    }
+    .sb-item {
+      padding: 5px 8px;
+      border-radius: 6px;
+      color: var(--ink-2);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .sb-item:hover { background: var(--hover); color: var(--ink); }
+    .sb-item.is-active { background: var(--active); color: var(--ink); font-weight: 500; }
+    .sb-indent { padding-left: 22px; }
+
+    /* Main Notion frame */
+    .frame { flex: 1; min-width: 0; display: flex; flex-direction: column; position: relative; }
+    .topbar {
+      height: 45px;
+      min-height: 45px;
+      padding: 0 12px 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      border-bottom: 1px solid var(--line);
+    }
+    .crumbs { display: flex; align-items: center; gap: 6px; color: var(--ink-2); }
+    .crumbs .sep { color: var(--slash); }
+    .crumbs .cur { color: var(--ink); font-weight: 500; }
+    .tb-actions { display: flex; align-items: center; gap: 2px; }
+    .tb-meta { font-size: 12px; color: var(--ink-3); padding-right: 8px; }
+    .tb-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 13px;
+      height: 28px;
+      padding: 0 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .tb-btn:hover, .tb-btn.is-active { background: var(--hover); }
+
+    /* Scrollable document body */
+    .scroller {
+      flex: 1;
+      overflow-y: auto;
+      padding: 0 264px 0 0;
+      transition: padding-right 140ms ease;
+    }
+    .scroller.no-push { padding-right: 0; }
+    .page-inner {
+      width: min(100%, var(--page-width));
+      margin: 0 auto;
+      padding: 36px 48px 180px;
+      transition: width 140ms ease;
+    }
+    .doc-title { font-size: 36px; font-weight: 700; letter-spacing: -0.02em; margin: 0 0 24px; line-height: 1.2; }
+    h1 { font-size: 24px; font-weight: 700; margin: 28px 0 10px; }
+    h2 { font-size: 19px; font-weight: 600; margin: 22px 0 8px; }
+    h3 { font-size: 16px; font-weight: 600; margin: 18px 0 8px; }
+    p { font-size: 15px; line-height: 1.7; margin: 8px 0; color: var(--ink); }
+    .code {
+      margin: 12px 0;
+      padding: 14px 16px;
+      border-radius: 6px;
+      background: var(--code-bg);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.6;
+      overflow-x: auto;
+    }
+
+    /* Draw.io Diagram Block + Native Notion Top-Left Hover Button */
+    .diagram-block {
+      position: relative;
+      margin: 14px 0;
+      border-radius: 6px;
+      background: #ffffff;
+      border: 1px solid var(--line);
+      padding: 16px;
+      cursor: pointer;
+    }
+    .diagram-edit-btn {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      height: 26px;
+      padding: 0 8px;
+      border: 0;
+      border-radius: 6px;
+      background: var(--btn-bg);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      box-shadow: var(--btn-shadow);
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 110ms ease, background 100ms ease;
+    }
+    .diagram-block:hover .diagram-edit-btn,
+    .diagram-edit-btn:focus-visible { opacity: 1; }
+    .diagram-edit-btn:hover { background: var(--btn-bg-hover); }
+    .diagram-edit-btn svg { opacity: 0.76; }
+
+    /* Surface 2: Borderless Canvas-Integrated Sticky Outline */
+    .nk-outline {
+      position: fixed;
+      top: 64px;
+      right: 20px;
+      width: 236px;
+      max-height: calc(100vh - 104px);
+      display: flex;
+      flex-direction: column;
+      background: transparent;
+      border: 0;
+      box-shadow: none;
+    }
+    .nk-outline.is-hidden { display: none; }
+    .nk-ol-head {
+      height: 28px;
+      padding: 0 2px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      user-select: none;
+    }
+    .nk-ol-title { font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+    .nk-ol-btns { display: flex; gap: 2px; opacity: 0.45; transition: opacity 140ms ease; }
+    .nk-outline:hover .nk-ol-btns, .nk-ol-btns.is-active { opacity: 1; }
+    .nk-icon-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--ink-3);
+      width: 24px;
+      height: 24px;
+      border-radius: 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .nk-icon-btn:hover, .nk-icon-btn.is-active { background: var(--hover); color: var(--ink); }
+    .nk-ol-search { display: none; padding: 4px 4px 6px 10px; }
+    .nk-ol-search.is-open { display: block; }
+    .nk-ol-input {
+      width: 100%;
+      height: 28px;
+      padding: 0 8px 0 26px;
+      border: 1px solid var(--input-border);
+      border-radius: 6px;
+      background: var(--input-bg);
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 12px;
+      outline: none;
+    }
+    .nk-ol-input:focus { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(35, 131, 226, 0.22); }
+    .nk-search-wrap { position: relative; display: flex; align-items: center; }
+    .nk-search-wrap svg { position: absolute; left: 8px; color: var(--ink-3); pointer-events: none; }
+    .nk-ol-list { padding: 2px 4px 12px 6px; overflow-y: auto; }
+    .nk-ol-row {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      border-radius: 6px;
+      padding: 4px 8px 4px 6px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--ink-h1);
+      transition: background 100ms ease, color 100ms ease;
+    }
+    .nk-ol-row.l2 { padding-left: 20px; font-size: 12.5px; color: var(--ink-h2); }
+    .nk-ol-row.l3 { padding-left: 34px; font-size: 12px; color: var(--ink-h3); }
+    .nk-ol-row:hover { background: var(--hover); color: var(--ink); }
+    .nk-ol-row.is-active { background: var(--active); color: var(--ink); font-weight: 500; }
+    .nk-ol-row.l1.is-active { font-weight: 600; }
+
+    /* Collapsed 4-bar Native Notion Indicator */
+    .nk-tab {
+      position: fixed;
+      top: 124px;
+      right: 14px;
+      display: none;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      padding: 10px 8px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      cursor: pointer;
+    }
+    .nk-tab.is-visible { display: flex; }
+    .nk-tab:hover { background: var(--hover); }
+    .nk-bar { display: block; height: 2px; border-radius: 2px; background: var(--bar); }
+    .nk-tab:hover .nk-bar { background: var(--bar-hover); }
+
+    /* Surface 1: Official Notion-Style Extension Popover */
+    .nk-popover {
+      position: fixed;
+      top: 52px;
+      right: 16px;
+      width: 284px;
+      background: var(--popover);
+      border-radius: 10px;
+      box-shadow: var(--pop-shadow);
+      padding: 5px 0 6px;
+      font-size: 13px;
+      z-index: 50;
+      display: none;
+    }
+    .nk-popover.is-open { display: block; }
+    .nk-sec-label { padding: 5px 14px 3px; font-size: 11.5px; font-weight: 500; color: var(--ink-2); }
+    .nk-divider { height: 1px; background: var(--line); margin: 4px 0; }
+    .nk-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; padding: 2px 8px 3px; }
+    .nk-tile {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      border-radius: 6px;
+      padding: 6px 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      cursor: pointer;
+      font-family: inherit;
+      color: var(--ink);
+    }
+    .nk-tile:hover { background: var(--hover); }
+    .nk-tile.is-active { background: var(--tile-active); }
+    .nk-tile-num { font-size: 16px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+    .nk-tile-sub { font-size: 11px; color: var(--ink-2); }
+    .nk-tile.is-active .nk-tile-num { color: var(--blue); font-weight: 600; }
+    .nk-row {
+      margin: 0 4px;
+      padding: 0 10px;
+      min-height: 28px;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      cursor: pointer;
+      user-select: none;
+    }
+    .nk-row:hover { background: var(--hover); }
+    .nk-row-left { display: inline-flex; align-items: center; gap: 9px; color: var(--ink); }
+    .nk-ico { opacity: 0.78; }
+    .nk-shortcut { font-size: 12px; color: var(--ink-3); }
+    .nk-stepper { display: inline-flex; align-items: center; gap: 2px; }
+    .nk-step-btn {
+      appearance: none; border: 0; background: transparent; color: var(--ink-2);
+      width: 22px; height: 22px; border-radius: 4px; font-size: 14px; cursor: pointer;
+    }
+    .nk-step-btn:hover { background: var(--hover); color: var(--ink); }
+    .nk-step-val { min-width: 44px; text-align: center; font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .nk-switch { position: relative; display: inline-block; width: 30px; height: 18px; }
+    .nk-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .nk-track { position: absolute; inset: 0; border-radius: 999px; background: var(--track-off); transition: background 140ms ease; }
+    .nk-track::after {
+      content: ""; position: absolute; width: 14px; height: 14px; left: 2px; top: 2px;
+      border-radius: 50%; background: #ffffff; box-shadow: 0 1px 2px rgba(0,0,0,0.22); transition: transform 140ms ease;
+    }
+    .nk-switch input:checked + .nk-track { background: var(--blue); }
+    .nk-switch input:checked + .nk-track::after { transform: translateX(12px); }
+    .nk-opt-val { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
+    .nk-footer { padding: 4px 14px 2px; font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
+
+    /* Surface 4: Native Notion Draw.io Modal Topbar */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 15, 15, 0.56);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+    }
+    .modal-backdrop.is-open { display: flex; }
+    .modal-dialog {
+      width: min(94vw, 1180px);
+      height: 82vh;
+      background: var(--bg);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 0 1px var(--line), 0 20px 54px rgba(0, 0, 0, 0.35);
+    }
+    .modal-header {
+      height: 44px;
+      min-height: 44px;
+      padding: 0 12px 0 14px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .modal-left { display: flex; align-items: center; gap: 7px; font-size: 13px; }
+    .modal-left .muted { color: var(--ink-2); }
+    .modal-left .sep { color: var(--slash); }
+    .modal-left .fname { font-weight: 500; color: var(--ink); }
+    .modal-left .status { margin-left: 6px; font-size: 12px; color: var(--ink-3); }
+    .modal-right { display: flex; align-items: center; gap: 4px; }
+    .modal-hint { font-size: 12px; color: var(--ink-3); padding: 0 8px; }
+    .m-btn {
+      appearance: none; border: 0; background: transparent; color: var(--ink);
+      font-family: inherit; font-size: 13px; height: 28px; padding: 0 10px; border-radius: 6px; cursor: pointer;
+    }
+    .m-btn:hover { background: var(--hover); }
+    .m-btn-primary { background: var(--blue); color: #fff; font-size: 12.5px; font-weight: 500; padding: 0 11px; margin-left: 2px; }
+    .m-btn-primary:hover { background: var(--blue-hover); }
+    .m-btn-close { width: 28px; padding: 0; color: var(--ink-2); display: inline-flex; align-items: center; justify-content: center; }
+    .modal-canvas {
+      flex: 1;
+      background: #ffffff;
+      background-image: radial-gradient(rgba(55, 53, 47, 0.14) 1px, transparent 1px);
+      background-size: 18px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #6b6b66;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sb-ws"><span class="sb-badge">N</span> 知识库</div>
+      <div class="sb-item">Android 系统架构</div>
+      <div class="sb-item sb-indent">WindowManagerService</div>
+      <div class="sb-item sb-indent is-active">输入法机制</div>
+      <div class="sb-item sb-indent">InputDispatcher 剖析</div>
+      <div class="sb-item">项目周报与复盘</div>
+    </aside>
+
+    <main class="frame">
+      <header class="topbar">
+        <div class="crumbs">
+          <span>知识库</span><span class="sep">/</span><span>Android</span><span class="sep">/</span><span class="cur">输入法机制</span>
+        </div>
+        <div class="tb-actions">
+          <span class="tb-meta">上次编辑 13 小时前</span>
+          <button class="tb-btn" id="themeBtn" type="button">深色 / 浅色</button>
+          <button class="tb-btn" id="modalBtn" type="button">预览编辑器弹窗</button>
+          <button class="tb-btn is-active" id="popBtn" type="button">NotionKit 菜单</button>
+        </div>
+      </header>
+
+      <div class="scroller" id="scroller">
+        <article class="page-inner">
+          <div class="doc-title">输入法机制</div>
+          <h1 id="h1">设计</h1>
+          <p>Android 输入法框架跨 SystemServer、IME 进程与 Focus App 三个进程协作完成窗口焦点、输入会话与返回键分发。</p>
+          <h2 id="h2">输入法框架设计</h2>
+          <h3 id="h3">核心数据</h3>
+          <p>核心数据结构分布在 InputMethodManagerService、InputMethodService 与 InputMethodManager 三端，分别维护系统级 IME 列表、当前绑定会话与客户端视图焦点。</p>
+          <h3 id="h4">IMMS 初始化</h3>
+
+          <div class="diagram-block" id="diagramBlock" title="双击图表打开完整版 Draw.io 编辑器">
+            <button type="button" class="diagram-edit-btn" id="diagramEditBtn">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.4a1.4 1.4 0 0 1 2 2L5.6 12.2l-2.8.8.8-2.8 7.8-7.8Z"/></svg>
+              <span>编辑</span>
+            </button>
+            <svg viewBox="0 0 700 220" width="100%" style="display:block;">
+              <rect x="20" y="16" width="220" height="32" rx="4" fill="#f5f5f4" stroke="#37352f" stroke-width="1.2"/>
+              <text x="130" y="37" text-anchor="middle" font-size="13" font-weight="600" fill="#37352f">IMMS 初始化流程</text>
+              <rect x="60" y="68" width="520" height="28" rx="3" fill="#e9d8fd" stroke="#805ad5" stroke-width="1"/>
+              <text x="320" y="87" text-anchor="middle" font-size="13" fill="#37352f">System_Server</text>
+              <rect x="90" y="114" width="170" height="26" rx="3" fill="#2383e2"/>
+              <text x="175" y="131" text-anchor="middle" font-size="12" fill="#ffffff">ss.startOtherServices()</text>
+              <path d="M106 140 V176 H146" fill="none" stroke="#37352f" stroke-width="1.2"/>
+              <rect x="148" y="162" width="380" height="28" rx="3" fill="#fed7d7" stroke="#c53030" stroke-width="1"/>
+              <text x="338" y="180" text-anchor="middle" font-size="12" fill="#37352f">mSystemServiceManager.startService(IMMS.Lifecycle.class)</text>
+            </svg>
+          </div>
+
+          <div class="code">mSystemServiceManager.startService(InputMethodManagerService.Lifecycle.class); // SystemServer.startOtherServices()</div>
+
+          <h2 id="h5">ImeInputStage 处理 back</h2>
+          <p>1. ImeInputStage 由 Focused App 发起处理，最终通过 inputChannel 将 Back down 发给输入法主线程。2. 输入法主线程通过 IMMS.hideSoft 隐藏输入法。</p>
+          <h1 id="h6">实现</h1>
+          <h2 id="h7">SS - IMMS 服务初始化</h2>
+          <p>在 SystemServer 阶段构建 IMMS 实例并 publish 到 ServiceManager，随后在 systemRunning 阶段构建系统已安装输入法列表。</p>
+        </article>
+      </div>
+
+      <!-- Surface 2: Borderless Native Sticky Outline -->
+      <aside class="nk-outline" id="outline">
+        <div class="nk-ol-head">
+          <span class="nk-ol-title">目录</span>
+          <div class="nk-ol-btns" id="olBtns">
+            <button type="button" class="nk-icon-btn" id="olSearchBtn" title="筛选目录">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7.2" cy="7.2" r="4.6"/><path d="M10.8 10.8L14 14"/></svg>
+            </button>
+            <button type="button" class="nk-icon-btn" id="olCollapseBtn" title="收起目录 (Alt+Shift+O)">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 4.5L12 8l-3.5 3.5"/><path d="M4.5 4.5L8 8l-3.5 3.5"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="nk-ol-search" id="olSearchBar">
+          <div class="nk-search-wrap">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7.2" cy="7.2" r="4.6"/><path d="M10.8 10.8L14 14"/></svg>
+            <input type="text" class="nk-ol-input" id="olInput" placeholder="筛选目录…" />
+          </div>
+        </div>
+        <nav class="nk-ol-list" id="olList">
+          <div class="nk-ol-row l1 is-active" data-target="h1">设计</div>
+          <div class="nk-ol-row l2" data-target="h2">输入法框架设计</div>
+          <div class="nk-ol-row l3" data-target="h3">核心数据</div>
+          <div class="nk-ol-row l3" data-target="h4">IMMS 初始化</div>
+          <div class="nk-ol-row l2" data-target="h5">ImeInputStage 处理 back</div>
+          <div class="nk-ol-row l1" data-target="h6">实现</div>
+          <div class="nk-ol-row l2" data-target="h7">SS - IMMS 服务初始化</div>
+        </nav>
+      </aside>
+
+      <!-- Collapsed Native 4-bar Indicator -->
+      <button type="button" class="nk-tab" id="olTab" title="展开目录 (Alt+Shift+O)">
+        <span class="nk-bar" style="width:16px"></span>
+        <span class="nk-bar" style="width:11px"></span>
+        <span class="nk-bar" style="width:14px"></span>
+        <span class="nk-bar" style="width:9px"></span>
+      </button>
+
+      <!-- Surface 1: Native Notion Extension Popover -->
+      <div class="nk-popover is-open" id="popover">
+        <div class="nk-sec-label">页面宽度</div>
+        <div class="nk-tiles" id="pwTiles">
+          <button type="button" class="nk-tile" data-w="760"><span class="nk-tile-num">760</span><span class="nk-tile-sub">紧凑</span></button>
+          <button type="button" class="nk-tile is-active" data-w="960"><span class="nk-tile-num">960</span><span class="nk-tile-sub">默认</span></button>
+          <button type="button" class="nk-tile" data-w="1120"><span class="nk-tile-num">1120</span><span class="nk-tile-sub">宽幅</span></button>
+          <button type="button" class="nk-tile" data-w="1360"><span class="nk-tile-num">1360</span><span class="nk-tile-sub">超宽</span></button>
+        </div>
+        <div class="nk-row">
+          <span class="nk-row-left">
+            <svg class="nk-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M8 8l-4 4 4 4"/><path d="M16 8l4 4-4 4"/></svg>
+            <span>精细宽度</span>
+          </span>
+          <span class="nk-stepper">
+            <button type="button" class="nk-step-btn" id="pwDec">−</button>
+            <span class="nk-step-val" id="pwVal">960px</span>
+            <button type="button" class="nk-step-btn" id="pwInc">+</button>
+          </span>
+        </div>
+        <div class="nk-divider"></div>
+        <div class="nk-sec-label">外观</div>
+        <label class="nk-row"><span class="nk-row-left"><svg class="nk-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="5" width="18" height="14" rx="2"/><line x1="9" y1="5" x2="9" y2="19"/><line x1="15" y1="5" x2="15" y2="19"/></svg><span>自定义页面宽度</span></span><span class="nk-switch"><input type="checkbox" id="chkWidth" checked /><span class="nk-track"></span></span></label>
+        <label class="nk-row"><span class="nk-row-left"><svg class="nk-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="4.5" cy="6" r="0.9" fill="currentColor" stroke="none"/><line x1="8.5" y1="6" x2="20" y2="6"/><circle cx="4.5" cy="12" r="0.9" fill="currentColor" stroke="none"/><line x1="8.5" y1="12" x2="17" y2="12"/><circle cx="4.5" cy="18" r="0.9" fill="currentColor" stroke="none"/><line x1="8.5" y1="18" x2="19" y2="18"/></svg><span>常驻目录</span></span><span class="nk-switch"><input type="checkbox" id="chkOutline" checked /><span class="nk-track"></span></span></label>
+        <label class="nk-row"><span class="nk-row-left"><svg class="nk-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M17.94 17.94A10.94 10.94 0 0 1 12 20C5 20 1 12 1 12a21.8 21.8 0 0 1 5.06-5.94"/><line x1="1" y1="1" x2="23" y2="23"/></svg><span>隐藏原生右侧目录条</span></span><span class="nk-switch"><input type="checkbox" checked /><span class="nk-track"></span></span></label>
+        <label class="nk-row"><span class="nk-row-left"><svg class="nk-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg><span>Draw.io 双击编辑</span></span><span class="nk-switch"><input type="checkbox" checked /><span class="nk-track"></span></span></label>
+        <div class="nk-divider"></div>
+        <div class="nk-row" id="popNewDiag"><span class="nk-row-left"><span>新建 Draw.io 图表</span></span><span class="nk-shortcut">Alt+Shift+D</span></div>
+        <div class="nk-row" id="popToggleOl"><span class="nk-row-left"><span>展开 / 收起目录</span></span><span class="nk-shortcut">Alt+Shift+O</span></div>
+        <div class="nk-divider"></div>
+        <div class="nk-sec-label">选项</div>
+        <div class="nk-row"><span class="nk-row-left">目录层级</span><span class="nk-opt-val">H1 – H3 ›</span></div>
+        <div class="nk-row"><span class="nk-row-left">目录宽度</span><span class="nk-opt-val">240px ›</span></div>
+        <div class="nk-row"><span class="nk-row-left">Draw.io 界面</span><span class="nk-opt-val">Kennedy 完整版 ›</span></div>
+        <div class="nk-row"><span class="nk-row-left">图表导出背景</span><span class="nk-opt-val">纯白底 ›</span></div>
+        <div class="nk-divider"></div>
+        <div class="nk-footer">当前页 · 7 个标题 · 1 张 Draw.io 图表<br/>NotionKit · 拖动空白图表到页面</div>
+      </div>
+
+      <!-- Surface 4: Native Notion Draw.io Modal -->
+      <div class="modal-backdrop" id="modalBackdrop">
+        <div class="modal-dialog" role="dialog" aria-modal="true">
+          <div class="modal-header">
+            <div class="modal-left">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" style="opacity:.65"><rect x="2" y="2.5" width="4.5" height="3.5" rx="0.8"/><rect x="9.5" y="10" width="4.5" height="3.5" rx="0.8"/><path d="M6.5 4.25h2a1.5 1.5 0 0 1 1.5 1.5v2.75" stroke-linecap="round"/><path d="M9.5 11.75h-2a1.5 1.5 0 0 1-1.5-1.5V6" stroke-linecap="round"/></svg>
+              <span class="muted">Draw.io</span>
+              <span class="sep">/</span>
+              <span class="fname">imms-init.drawio.svg</span>
+              <span class="status">就绪 · Ctrl+S 保存</span>
+            </div>
+            <div class="modal-right">
+              <span class="modal-hint">白底导出</span>
+              <button type="button" class="m-btn">保存</button>
+              <button type="button" class="m-btn m-btn-primary" id="modalSaveClose">保存并退出</button>
+              <button type="button" class="m-btn m-btn-close" id="modalClose" title="关闭 (Esc)">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="modal-canvas">完整版 embed.diagrams.net (ui=kennedy · 简体中文) 画布区域</div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    let pageW = 960;
+    const rootStyle = document.documentElement.style;
+    const pwVal = document.getElementById('pwVal');
+    const tiles = document.querySelectorAll('.nk-tile');
+    const outline = document.getElementById('outline');
+    const olTab = document.getElementById('olTab');
+    const scroller = document.getElementById('scroller');
+    const popover = document.getElementById('popover');
+    const popBtn = document.getElementById('popBtn');
+    const modal = document.getElementById('modalBackdrop');
+
+    function setWidth(w) {
+      pageW = Math.min(1600, Math.max(680, w));
+      pwVal.textContent = `${pageW}px`;
+      rootStyle.setProperty('--page-width', document.getElementById('chkWidth').checked ? `${pageW}px` : '708px');
+      tiles.forEach((t) => t.classList.toggle('is-active', Number(t.dataset.w) === pageW));
+    }
+
+    tiles.forEach((t) => t.addEventListener('click', () => setWidth(Number(t.dataset.w))));
+    document.getElementById('pwDec').addEventListener('click', () => setWidth(pageW - 40));
+    document.getElementById('pwInc').addEventListener('click', () => setWidth(pageW + 40));
+    document.getElementById('chkWidth').addEventListener('change', () => setWidth(pageW));
+
+    function setOutlineOpen(open) {
+      outline.classList.toggle('is-hidden', !open);
+      olTab.classList.toggle('is-visible', !open);
+      scroller.classList.toggle('no-push', !open);
+    }
+
+    document.getElementById('chkOutline').addEventListener('change', (e) => setOutlineOpen(e.target.checked));
+    document.getElementById('olCollapseBtn').addEventListener('click', () => setOutlineOpen(false));
+    olTab.addEventListener('click', () => setOutlineOpen(true));
+    document.getElementById('popToggleOl').addEventListener('click', () => setOutlineOpen(outline.classList.contains('is-hidden')));
+
+    const olSearchBtn = document.getElementById('olSearchBtn');
+    const olSearchBar = document.getElementById('olSearchBar');
+    const olBtns = document.getElementById('olBtns');
+    const olInput = document.getElementById('olInput');
+    olSearchBtn.addEventListener('click', () => {
+      const open = olSearchBar.classList.toggle('is-open');
+      olSearchBtn.classList.toggle('is-active', open);
+      olBtns.classList.toggle('is-active', open);
+      if (open) olInput.focus();
+      else { olInput.value = ''; filterList(''); }
+    });
+    function filterList(q) {
+      const k = q.trim().toLowerCase();
+      document.querySelectorAll('.nk-ol-row').forEach((r) => {
+        r.style.display = !k || r.textContent.toLowerCase().includes(k) ? '' : 'none';
+      });
+    }
+    olInput.addEventListener('input', () => filterList(olInput.value));
+
+    document.querySelectorAll('.nk-ol-row').forEach((row) => {
+      row.addEventListener('click', () => {
+        document.querySelectorAll('.nk-ol-row').forEach((r) => r.classList.remove('is-active'));
+        row.classList.add('is-active');
+        document.getElementById(row.dataset.target)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
+
+    document.getElementById('themeBtn').addEventListener('click', () => document.body.classList.toggle('dark'));
+    popBtn.addEventListener('click', () => {
+      const open = popover.classList.toggle('is-open');
+      popBtn.classList.toggle('is-active', open);
+    });
+    const openModal = () => modal.classList.add('is-open');
+    const closeModal = () => modal.classList.remove('is-open');
+    document.getElementById('modalBtn').addEventListener('click', openModal);
+    document.getElementById('diagramEditBtn').addEventListener('click', openModal);
+    document.getElementById('diagramBlock').addEventListener('dblclick', openModal);
+    document.getElementById('popNewDiag').addEventListener('click', openModal);
+    document.getElementById('modalClose').addEventListener('click', closeModal);
+    document.getElementById('modalSaveClose').addEventListener('click', closeModal);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  </script>
+</body>
+</html>

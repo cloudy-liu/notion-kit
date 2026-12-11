@@ -1,5 +1,5 @@
 /**
- * NotionKit Unified Control Panel Popup
+ * NotionKit Popup Controller — Native Notion popover interactions
  */
 (function initPopup() {
   'use strict';
@@ -13,36 +13,41 @@
   const feedback = document.getElementById('feedback');
 
   // Page Width controls
-  const pwEnabled = document.getElementById('pwEnabled');
-  const pwBody = document.getElementById('pwBody');
-  const pwRange = document.getElementById('pwRange');
+  const pwTiles = document.getElementById('pwTiles');
+  const tileBtns = Array.from(pwTiles.querySelectorAll('.nk-tile'));
+  const pwStepperRow = document.getElementById('pwStepperRow');
+  const pwDec = document.getElementById('pwDec');
+  const pwInc = document.getElementById('pwInc');
   const pwValue = document.getElementById('pwValue');
-  const presetBtns = Array.from(document.querySelectorAll('.preset-btn'));
+  const pwEnabled = document.getElementById('pwEnabled');
 
   // Outline controls
   const outlineEnabled = document.getElementById('outlineEnabled');
-  const outlineBody = document.getElementById('outlineBody');
+  const outlineHideNative = document.getElementById('outlineHideNative');
   const outlineMaxLevel = document.getElementById('outlineMaxLevel');
   const outlineWidth = document.getElementById('outlineWidth');
-  const outlineHideNative = document.getElementById('outlineHideNative');
+  const rowHideNative = document.getElementById('rowHideNative');
+  const rowOutlineLevel = document.getElementById('rowOutlineLevel');
+  const rowOutlineWidth = document.getElementById('rowOutlineWidth');
 
   // Draw.io controls
   const drawioEnabled = document.getElementById('drawioEnabled');
-  const drawioBody = document.getElementById('drawioBody');
   const drawioUi = document.getElementById('drawioUi');
   const drawioBg = document.getElementById('drawioBg');
   const drawioLang = document.getElementById('drawioLang');
+  const rowDrawioUi = document.getElementById('rowDrawioUi');
+  const rowDrawioBg = document.getElementById('rowDrawioBg');
+  const rowDrawioLang = document.getElementById('rowDrawioLang');
   const dragLink = document.getElementById('dragTemplateLink');
 
   let activeTabId = null;
   let tabConnected = false;
   let tabEditable = false;
   let current = settingsLib.normalizeSettings();
-  let saveTimer = null;
 
-  function setFeedback(text, kind) {
+  function setFeedback(text, isErr = false) {
     feedback.textContent = text || '';
-    feedback.className = 'feedback' + (kind ? ` is-${kind}` : '');
+    feedback.className = 'nk-feedback' + (isErr ? ' is-err' : '');
   }
 
   function refreshDragLink() {
@@ -54,12 +59,6 @@
     dragLink.download = svgUtils.makeDiagramFilename('diagram');
   }
 
-  function updatePresetActive(width) {
-    for (const btn of presetBtns) {
-      btn.classList.toggle('is-active', Number(btn.dataset.width) === Number(width));
-    }
-  }
-
   function syncQuickButtons() {
     insertBtn.disabled = !(tabConnected && tabEditable && current.drawio.enabled);
     toggleOutlineBtn.disabled = !(tabConnected && current.outline.enabled);
@@ -68,42 +67,55 @@
   function renderForm(cfg) {
     // Page Width
     pwEnabled.checked = cfg.pageWidth.enabled;
-    pwBody.classList.toggle('is-disabled', !cfg.pageWidth.enabled);
-    pwRange.value = String(cfg.pageWidth.width);
+    pwTiles.classList.toggle('is-disabled', !cfg.pageWidth.enabled);
+    pwStepperRow.classList.toggle('is-disabled', !cfg.pageWidth.enabled);
     pwValue.textContent = `${cfg.pageWidth.width}px`;
-    updatePresetActive(cfg.pageWidth.width);
+    for (const btn of tileBtns) {
+      btn.classList.toggle('is-active', Number(btn.dataset.width) === cfg.pageWidth.width);
+    }
 
     // Outline
     outlineEnabled.checked = cfg.outline.enabled;
-    outlineBody.classList.toggle('is-disabled', !cfg.outline.enabled);
+    outlineHideNative.checked = cfg.outline.hideNativeToc;
     outlineMaxLevel.value = String(cfg.outline.maxLevel);
     outlineWidth.value = String(
       [200, 240, 280].includes(cfg.outline.width) ? cfg.outline.width : 240
     );
-    outlineHideNative.checked = cfg.outline.hideNativeToc;
+    for (const row of [rowHideNative, rowOutlineLevel, rowOutlineWidth]) {
+      row.classList.toggle('is-disabled', !cfg.outline.enabled);
+    }
 
     // Draw.io
     drawioEnabled.checked = cfg.drawio.enabled;
-    drawioBody.classList.toggle('is-disabled', !cfg.drawio.enabled);
     drawioUi.value = cfg.drawio.ui;
     drawioBg.value = cfg.drawio.background;
     drawioLang.value = cfg.drawio.lang;
+    for (const row of [rowDrawioUi, rowDrawioBg, rowDrawioLang]) {
+      row.classList.toggle('is-disabled', !cfg.drawio.enabled);
+    }
+
     refreshDragLink();
     syncQuickButtons();
   }
 
-  function collectSettingsFromForm() {
-    return settingsLib.normalizeSettings({
+  function persist(nextPartial) {
+    current = settingsLib.normalizeSettings(nextPartial);
+    renderForm(current);
+    settingsLib.saveSettings(current);
+  }
+
+  function collectFromControls(overrideWidth) {
+    return {
       pageWidth: {
         enabled: pwEnabled.checked,
-        width: Number(pwRange.value),
+        width: overrideWidth !== undefined ? overrideWidth : current.pageWidth.width,
       },
       outline: {
         ...current.outline,
         enabled: outlineEnabled.checked,
+        hideNativeToc: outlineHideNative.checked,
         maxLevel: Number(outlineMaxLevel.value),
         width: Number(outlineWidth.value),
-        hideNativeToc: outlineHideNative.checked,
       },
       drawio: {
         ...current.drawio,
@@ -112,28 +124,7 @@
         background: drawioBg.value,
         lang: drawioLang.value,
       },
-    });
-  }
-
-  function persistSettings({ debounce = false, showToast = true } = {}) {
-    current = collectSettingsFromForm();
-    renderForm(current);
-
-    const commit = () => {
-      settingsLib.saveSettings(current, (_saved, err) => {
-        if (!err && showToast) {
-          setFeedback('配置已实时同步', 'ok');
-          setTimeout(() => setFeedback('', ''), 1200);
-        }
-      });
     };
-
-    if (saveTimer) clearTimeout(saveTimer);
-    if (debounce) {
-      saveTimer = setTimeout(commit, 90);
-    } else {
-      commit();
-    }
   }
 
   async function detectActiveNotionTab() {
@@ -151,59 +142,57 @@
         const hCount = res.outline ? res.outline.headingCount : 0;
         const dCount = res.drawio ? res.drawio.diagramCount : 0;
         statusText.textContent = tabEditable
-          ? `已连接 · ${hCount} 个标题 · ${dCount} 张图表`
-          : `只读预览页 · ${hCount} 个标题`;
-        statusText.classList.add('is-ready');
+          ? `当前页 · ${hCount} 个标题 · ${dCount} 张图表`
+          : `只读页 · ${hCount} 个标题`;
         syncQuickButtons();
       } else {
-        statusText.textContent = '请在 Notion 页面使用（或刷新页面）';
+        statusText.textContent = '请在 Notion 页面打开（或刷新）';
       }
     } catch {
-      statusText.textContent = '请打开 notion.so / app.notion.com（或刷新）';
+      statusText.textContent = '请在 notion.so / app.notion.com 使用';
     }
   }
 
-  // Live width slider updates immediately while dragging
-  pwRange.addEventListener('input', () => {
-    pwValue.textContent = `${pwRange.value}px`;
-    updatePresetActive(pwRange.value);
-    persistSettings({ debounce: true, showToast: false });
-  });
-
-  for (const btn of presetBtns) {
+  for (const btn of tileBtns) {
     btn.addEventListener('click', () => {
-      pwRange.value = btn.dataset.width;
-      persistSettings();
+      persist(collectFromControls(Number(btn.dataset.width)));
     });
   }
+
+  pwDec.addEventListener('click', () => {
+    persist(collectFromControls(Math.max(680, current.pageWidth.width - 40)));
+  });
+
+  pwInc.addEventListener('click', () => {
+    persist(collectFromControls(Math.min(1800, current.pageWidth.width + 40)));
+  });
 
   for (const el of [
     pwEnabled,
     outlineEnabled,
+    outlineHideNative,
     outlineMaxLevel,
     outlineWidth,
-    outlineHideNative,
     drawioEnabled,
     drawioUi,
     drawioBg,
     drawioLang,
   ]) {
-    el.addEventListener('change', () => persistSettings());
+    el.addEventListener('change', () => persist(collectFromControls()));
   }
 
   insertBtn.addEventListener('click', async () => {
     if (!activeTabId) return;
-    setFeedback('正在插入空白图表并打开完整编辑器…', '');
+    setFeedback('正在插入图表并打开编辑器…');
     try {
       const res = await chrome.tabs.sendMessage(activeTabId, { type: 'nk:insertDiagram' });
       if (res && res.ok) {
-        setFeedback('已插入，正在打开编辑器…', 'ok');
-        setTimeout(() => window.close(), 320);
+        setTimeout(() => window.close(), 250);
       } else {
-        setFeedback((res && res.error) || '请先在 Notion 正文中点一下光标', 'err');
+        setFeedback((res && res.error) || '请先在正文点击光标位置', true);
       }
     } catch {
-      setFeedback('无法连接到当前页面，请刷新 Notion 后重试', 'err');
+      setFeedback('无法连接到页面，请刷新 Notion 后重试', true);
     }
   });
 
@@ -211,14 +200,11 @@
     if (!activeTabId) return;
     try {
       const res = await chrome.tabs.sendMessage(activeTabId, { type: 'nk:toggleOutline' });
-      if (res && res.ok) {
-        setFeedback(res.isOpen ? '目录已展开' : '目录已收起', 'ok');
-        setTimeout(() => setFeedback('', ''), 1200);
-      } else {
-        setFeedback((res && res.error) || '当前页暂无可切换目录', 'err');
+      if (!res || !res.ok) {
+        setFeedback((res && res.error) || '当前页暂无标题目录', true);
       }
     } catch {
-      setFeedback('无法连接到当前页面，请刷新 Notion 后重试', 'err');
+      setFeedback('无法连接到页面，请刷新 Notion 后重试', true);
     }
   });
 
