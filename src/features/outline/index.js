@@ -743,35 +743,116 @@
       const frame = dom.findNotionFrame();
       if (!frame) return;
 
+      const frameRect = frame.getBoundingClientRect();
+      const rightEdge = frameRect.right > 0 ? frameRect.right : window.innerWidth;
+      const scroller = dom.findNotionScroller();
       const candidates = new Set();
-      for (const el of frame.querySelectorAll(
-        '[aria-label="Table of contents"], [aria-label="目录"], [data-testid="floating-toc"], .notion-floating-table-of-contents'
+
+      // 1. Explicit native TOC selectors
+      for (const el of document.querySelectorAll(
+        '[aria-label="Table of contents"], [aria-label="目录"], [aria-label*="table of contents" i], [data-testid*="floating-toc" i], [class*="floating-table-of-contents" i]'
       )) {
-        if (!el.closest('.notion-page-content')) {
+        if (!el.closest('.notion-page-content') && !dom.isOwnUiNode(el)) {
           candidates.add(el);
         }
       }
 
-      // Heuristic fallback for Notion's unlabeled right-edge mini-bars container
+      // 2. Structural detector for Notion's right-edge horizontal mini-bar trigger & its outer hover wrapper
       for (const el of frame.querySelectorAll('div')) {
-        if (el.closest('.notion-page-content') || dom.isOwnUiNode(el)) continue;
+        if (
+          el.closest('.notion-page-content, .notion-topbar') ||
+          dom.isOwnUiNode(el) ||
+          candidates.has(el)
+        ) {
+          continue;
+        }
         const rect = el.getBoundingClientRect();
         if (
-          rect.width >= 10 &&
-          rect.width <= 54 &&
-          rect.height >= 24 &&
-          rect.height <= window.innerHeight * 0.75 &&
-          rect.right >= window.innerWidth - 48 &&
-          rect.top >= 50 &&
-          rect.bottom <= window.innerHeight - 50
+          rect.width >= 8 &&
+          rect.width <= 120 &&
+          rect.height >= 16 &&
+          rect.right >= rightEdge - 64 &&
+          rect.left >= rightEdge - 150 &&
+          rect.top >= 44
         ) {
-          const style = getComputedStyle(el);
-          if (style.position === 'fixed' || style.position === 'sticky' || style.position === 'absolute') {
-            const thinBars = Array.from(el.querySelectorAll('div')).filter((child) => {
-              const r = child.getBoundingClientRect();
-              return r.height >= 1 && r.height <= 4 && r.width >= 6 && r.width <= 36;
-            });
-            if (thinBars.length >= 2) {
+          const thinBars = Array.from(el.querySelectorAll('div')).filter((child) => {
+            if (child.childElementCount > 0 || (child.textContent || '').trim()) return false;
+            const r = child.getBoundingClientRect();
+            return r.height >= 1 && r.height <= 4 && r.width >= 6 && r.width <= 40;
+          });
+          if (thinBars.length >= 2) {
+            // Walk up to the outermost narrow right-edge hover wrapper so Notion's mouseenter zone is fully disabled
+            let target = el;
+            let p = el.parentElement;
+            while (
+              p &&
+              p !== frame &&
+              p !== scroller &&
+              p !== document.body &&
+              !p.classList.contains('layout') &&
+              !p.classList.contains('notion-page-content') &&
+              !p.classList.contains('notion-topbar') &&
+              !dom.isOwnUiNode(p)
+            ) {
+              const pr = p.getBoundingClientRect();
+              if (pr.width > 0 && pr.width <= 140 && pr.left >= rightEdge - 160 && pr.top >= 44) {
+                target = p;
+                p = p.parentElement;
+              } else {
+                break;
+              }
+            }
+            candidates.add(target);
+          }
+        }
+      }
+
+      // 3. Failsafe: suppress Notion's popped-up native TOC card (zero false positives on ••• / Share menus)
+      if (headings.length >= 2) {
+        const headingTexts = new Set(headings.map((h) => h.text));
+        const scopes = [frame, ...document.querySelectorAll('.notion-overlay-container')];
+        for (const scope of scopes) {
+          for (const el of scope.querySelectorAll('div, nav')) {
+            if (
+              el.closest('.notion-page-content, .notion-topbar') ||
+              dom.isOwnUiNode(el) ||
+              candidates.has(el)
+            ) {
+              continue;
+            }
+            const rect = el.getBoundingClientRect();
+            if (
+              rect.width < 150 ||
+              rect.width > 380 ||
+              rect.height < 60 ||
+              rect.right < rightEdge - 70 ||
+              rect.left < rightEdge - 420 ||
+              rect.top < 44
+            ) {
+              continue;
+            }
+            // Real Notion action menus (•••, Share, Settings) contain inputs or switches; native TOC cards never do
+            if (el.querySelector('input, textarea, [role="switch"]')) {
+              continue;
+            }
+            const style = getComputedStyle(el);
+            const hasCardSurface =
+              (style.boxShadow && style.boxShadow !== 'none') ||
+              (style.backgroundColor &&
+                style.backgroundColor !== 'rgba(0, 0, 0, 0)' &&
+                style.backgroundColor !== 'transparent');
+            if (!hasCardSurface) continue;
+
+            const matched = new Set();
+            for (const leaf of el.querySelectorAll('a, [role="button"], div, span')) {
+              if (leaf.childElementCount > 1) continue;
+              const txt = (leaf.textContent || '').replace(/\s+/g, ' ').trim();
+              if (txt && headingTexts.has(txt)) {
+                matched.add(txt);
+                if (matched.size >= 2) break;
+              }
+            }
+            if (matched.size >= 2) {
               candidates.add(el);
             }
           }

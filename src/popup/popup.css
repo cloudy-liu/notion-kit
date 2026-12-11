@@ -267,39 +267,101 @@ body {
   transform: translateX(12px);
 }
 
-/* Borderless Notion inline selector rows */
-.nk-inline-select {
-  position: relative;
+/* Notion-native custom popover picker rows (replaces OS <select>) */
+.nk-picker-row.is-open {
+  background: var(--nk-hover);
+}
+
+.nk-picker-val {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  color: var(--nk-ink-3);
-}
-
-.nk-inline-select select {
-  appearance: none;
-  border: 0;
-  background: transparent;
+  gap: 4px;
   color: var(--nk-ink-2);
-  font-family: inherit;
   font-size: 12.5px;
-  text-align: right;
-  text-align-last: right;
-  padding: 2px 16px 2px 4px;
-  cursor: pointer;
-  outline: none;
+  max-width: 158px;
 }
 
-.nk-inline-select select option {
-  background: var(--nk-bg);
-  color: var(--nk-ink);
+.nk-picker-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .nk-chev {
-  position: absolute;
-  right: 0;
-  pointer-events: none;
+  flex-shrink: 0;
   color: var(--nk-ink-3);
+}
+
+.nk-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: transparent;
+}
+
+.nk-picker-menu {
+  position: fixed;
+  left: 8px;
+  z-index: 100;
+  min-width: 156px;
+  max-width: 244px;
+  max-height: 248px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--nk-bg);
+  box-shadow:
+    0 0 0 1px rgba(15, 15, 15, 0.06),
+    0 4px 16px rgba(15, 15, 15, 0.12),
+    0 12px 28px rgba(15, 15, 15, 0.08);
+  animation: nkPickerIn 100ms ease-out;
+}
+
+@media (prefers-color-scheme: dark) {
+  .nk-picker-menu {
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.1),
+      0 8px 24px rgba(0, 0, 0, 0.52);
+  }
+}
+
+@keyframes nkPickerIn {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.nk-picker-opt {
+  appearance: none;
+  border: 0;
+  width: 100%;
+  min-height: 28px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--nk-ink);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  transition: background 90ms ease;
+}
+
+.nk-picker-opt:hover {
+  background: var(--nk-hover);
+}
+
+.nk-picker-opt.is-selected {
+  font-weight: 500;
+}
+
+.nk-picker-check {
+  flex-shrink: 0;
+  color: var(--nk-ink);
+  opacity: 0.78;
 }
 
 /* Collapsible 更多设置 disclosure row */

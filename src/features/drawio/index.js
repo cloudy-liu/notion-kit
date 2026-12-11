@@ -12,7 +12,7 @@
   const notionApi = root.NotionKitDrawioApi;
   const modal = root.NotionKitDrawioModal;
 
-  const DOUBLE_CLICK_WINDOW_MS = 260;
+  const DOUBLE_CLICK_WINDOW_MS = 340;
 
   function createDrawioFeature(initialConfig) {
     const editable = dom.isEditableNotionHost(window.location.hostname);
@@ -38,14 +38,11 @@
       if (target.closest('[contenteditable="true"], input, textarea, figcaption')) {
         return true;
       }
-      const nativeBtn = target.closest('button, a');
-      if (nativeBtn && !nativeBtn.contains(img)) {
-        return true;
-      }
-      const roleBtn = target.closest('[role="button"]');
-      if (roleBtn && !roleBtn.contains(img)) {
+      const interactive = target.closest('button, a, [role="button"]');
+      if (interactive && !interactive.contains(img)) {
+        if (interactive.tagName === 'A') return true;
         const imgRect = img.getBoundingClientRect();
-        const btnRect = roleBtn.getBoundingClientRect();
+        const btnRect = interactive.getBoundingClientRect();
         const coversImage =
           imgRect.width > 0 &&
           imgRect.height > 0 &&
@@ -303,9 +300,9 @@
       const prevCursor = img.style.cursor;
       img.style.cursor = 'wait';
 
-      let svgSource;
+      let resolved;
       try {
-        svgSource = await notionApi.fetchSvgSource(meta.url);
+        resolved = await notionApi.resolveAndFetchDiagram(meta);
       } catch (err) {
         img.style.cursor = prevCursor;
         alert(`无法读取该图表源文件：${err && err.message ? err.message : String(err)}`);
@@ -314,8 +311,8 @@
       img.style.cursor = prevCursor;
 
       modal.open({
-        filename: meta.filename,
-        svgSource,
+        filename: resolved.filename,
+        svgSource: resolved.svgSource,
         settings: config,
         onSave: async ({ svgText, dataUri, width, height }) => {
           img.dataset.nkPreview = 'true';
@@ -333,10 +330,10 @@
           const cleanupTimer = setTimeout(() => srcObserver.disconnect(), 30000);
 
           await notionApi.saveDiagramToBlock({
-            blockId: meta.blockId,
-            spaceId: meta.spaceId,
-            userId: meta.userId,
-            filename: meta.filename,
+            blockId: resolved.blockId || meta.blockId,
+            spaceId: resolved.spaceId || meta.spaceId,
+            userId: resolved.userId || meta.userId,
+            filename: resolved.filename,
             svgText,
             width,
             height,

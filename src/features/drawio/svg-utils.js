@@ -57,7 +57,27 @@
       return '';
     }
     const clean = url.split('#')[0].split('?')[0];
-    const segments = clean.split('/');
+    // Strip Notion CDN transform suffixes like /size/w=1420, /width/..., /format/...
+    const withoutTransform = clean.replace(/\/size\/[^/]+(?:\/.*)?$/i, '');
+
+    // Check decoded URL path for an explicit .drawio.svg segment first (handles img.notionusercontent.com & nested encoded URLs)
+    let fullyDecoded = withoutTransform;
+    for (let i = 0; i < 2; i++) {
+      try {
+        const next = decodeURIComponent(fullyDecoded);
+        if (next === fullyDecoded) break;
+        fullyDecoded = next;
+      } catch {
+        break;
+      }
+    }
+
+    const drawioMatch = fullyDecoded.match(/([^/:?#\\]+\.drawio\.svg)(?=$|\/|\?|#)/i);
+    if (drawioMatch) {
+      return drawioMatch[1].trim();
+    }
+
+    const segments = withoutTransform.split('/').filter(Boolean);
     let token = segments[segments.length - 1] || '';
 
     if (/^https?%3A%2F%2F/i.test(token)) {

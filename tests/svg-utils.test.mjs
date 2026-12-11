@@ -28,6 +28,28 @@ test('extractFilenameFromUrl handles Notion attachment proxy URLs and S3 URLs', 
     'flow.drawio.svg'
   );
 
+  // Notion 2025/2026 img.notionusercontent.com CDN with /size/w=... suffix & encoded %2F path
+  assert.equal(
+    svgUtils.extractFilenameFromUrl(
+      'https://img.notionusercontent.com/s3/prod-files-secure%2F8a57344d-42e7-813c-9ddb-00037c64bff6%2Fe8be5387-bd9e-4258-a747-c1c128d7d914%2FmT84L4RF3WyZ71gtGGoXJBiNbhRie1x6PrpWBt9M_A0.drawio.svg/size/w=1420?exp=1797010000&sig=abc'
+    ),
+    'mT84L4RF3WyZ71gtGGoXJBiNbhRie1x6PrpWBt9M_A0.drawio.svg'
+  );
+
+  assert.equal(
+    notionApi.extractSpaceIdFromUrl(
+      'https://img.notionusercontent.com/s3/prod-files-secure%2F8a57344d-42e7-813c-9ddb-00037c64bff6%2Fe8be5387-bd9e-4258-a747-c1c128d7d914%2FmT84.drawio.svg/size/w=1420?exp=123'
+    ),
+    '8a57344d-42e7-813c-9ddb-00037c64bff6'
+  );
+
+  assert.equal(
+    notionApi.extractSpaceIdFromUrl(
+      'https://file.notion.so/f/f/8a57344d-42e7-813c-9ddb-00037c64bff6/e8be5387-bd9e-4258-a747-c1c128d7d914/mT84.drawio.svg?expirationTimestamp=123'
+    ),
+    '8a57344d-42e7-813c-9ddb-00037c64bff6'
+  );
+
   assert.equal(svgUtils.isDrawioSvgFilename('flow.drawio.svg'), true);
   assert.equal(svgUtils.isDrawioSvgFilename('flow.DRAWIO.SVG'), true);
   assert.equal(svgUtils.isDrawioSvgFilename('plain.svg'), false);

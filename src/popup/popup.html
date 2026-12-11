@@ -99,52 +99,32 @@
 
     <div class="nk-divider"></div>
 
-    <!-- Section 4: 字体与选项 (all font options opt-in, default untouched) -->
+    <!-- Section 4: 字体与选项 (100% Notion custom popover pickers, zero native OS <select>) -->
     <div class="nk-sec-label">字体与选项</div>
 
-    <div class="nk-row nk-select-row">
+    <button type="button" class="nk-row nk-btn-row nk-picker-row" data-picker="bodyFont" id="rowBodyFont">
       <span class="nk-row-left">正文字体</span>
-      <span class="nk-inline-select">
-        <select id="bodyFont">
-          <option value="notion">默认</option>
-          <option value="github">GitHub (Segoe + 思源)</option>
-          <option value="noto">思源黑体 (Noto Sans)</option>
-          <option value="yahei">微软雅黑 UI</option>
-        </select>
+      <span class="nk-picker-val">
+        <span class="nk-picker-text" id="val-bodyFont">默认</span>
         <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
       </span>
-    </div>
+    </button>
 
-    <div class="nk-row nk-select-row">
+    <button type="button" class="nk-row nk-btn-row nk-picker-row" data-picker="codeFont" id="rowCodeFont">
       <span class="nk-row-left">代码字体</span>
-      <span class="nk-inline-select">
-        <select id="codeFont">
-          <option value="notion">默认</option>
-          <option value="github">GitHub 原生</option>
-          <option value="cascadia-mono">Cascadia Mono</option>
-          <option value="cascadia-code">Cascadia Code (连字)</option>
-          <option value="source-code-pro">Source Code Pro</option>
-          <option value="hack">Hack</option>
-          <option value="consolas">Consolas</option>
-        </select>
+      <span class="nk-picker-val">
+        <span class="nk-picker-text" id="val-codeFont">默认</span>
         <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
       </span>
-    </div>
+    </button>
 
-    <div class="nk-row nk-select-row">
+    <button type="button" class="nk-row nk-btn-row nk-picker-row" data-picker="codeSize" id="rowCodeSize">
       <span class="nk-row-left">代码字号</span>
-      <span class="nk-inline-select">
-        <select id="codeSize">
-          <option value="0">默认</option>
-          <option value="12">12px</option>
-          <option value="13">13px</option>
-          <option value="14">14px</option>
-          <option value="15">15px</option>
-          <option value="16">16px</option>
-        </select>
+      <span class="nk-picker-val">
+        <span class="nk-picker-text" id="val-codeSize">默认</span>
         <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
       </span>
-    </div>
+    </button>
 
     <!-- Collapsible More Settings row -->
     <button type="button" class="nk-row nk-btn-row nk-more-trigger" id="moreToggleBtn" aria-expanded="false">
@@ -153,28 +133,21 @@
     </button>
 
     <div class="nk-more-group" id="moreGroup">
-      <div class="nk-row nk-select-row" id="rowOutlineLevel">
+      <button type="button" class="nk-row nk-btn-row nk-picker-row" data-picker="outlineMaxLevel" id="rowOutlineLevel">
         <span class="nk-row-left">目录层级</span>
-        <span class="nk-inline-select">
-          <select id="outlineMaxLevel">
-            <option value="3">H1 – H3</option>
-            <option value="2">H1 – H2</option>
-          </select>
+        <span class="nk-picker-val">
+          <span class="nk-picker-text" id="val-outlineMaxLevel">H1 – H3</span>
           <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
-      </div>
+      </button>
 
-      <div class="nk-row nk-select-row" id="rowOutlineWidth">
+      <button type="button" class="nk-row nk-btn-row nk-picker-row" data-picker="outlineWidth" id="rowOutlineWidth">
         <span class="nk-row-left">目录宽度</span>
-        <span class="nk-inline-select">
-          <select id="outlineWidth">
-            <option value="200">200px</option>
-            <option value="240">240px</option>
-            <option value="280">280px</option>
-          </select>
+        <span class="nk-picker-val">
+          <span class="nk-picker-text" id="val-outlineWidth">240px</span>
           <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
-      </div>
+      </button>
 
       <label class="nk-row" id="rowHideNative">
         <span class="nk-row-left">隐藏原生右侧目录条</span>
@@ -184,42 +157,29 @@
         </span>
       </label>
 
-      <div class="nk-row nk-select-row" id="rowDrawioUi">
+      <button type="button" class="nk-row nk-btn-row nk-picker-row" data-picker="drawioUi" id="rowDrawioUi">
         <span class="nk-row-left">Draw.io 界面</span>
-        <span class="nk-inline-select">
-          <select id="drawioUi">
-            <option value="kennedy">Kennedy 完整版</option>
-            <option value="simple">Simple 简约</option>
-            <option value="atlas">Atlas</option>
-            <option value="min">Min 极简</option>
-            <option value="sketch">Sketch 白板</option>
-          </select>
+        <span class="nk-picker-val">
+          <span class="nk-picker-text" id="val-drawioUi">Kennedy 完整版</span>
           <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
-      </div>
+      </button>
 
-      <div class="nk-row nk-select-row" id="rowDrawioBg">
+      <button type="button" class="nk-row nk-btn-row nk-picker-row" data-picker="drawioBg" id="rowDrawioBg">
         <span class="nk-row-left">图表导出背景</span>
-        <span class="nk-inline-select">
-          <select id="drawioBg">
-            <option value="white">纯白底</option>
-            <option value="adaptive">自适应亮/暗</option>
-          </select>
+        <span class="nk-picker-val">
+          <span class="nk-picker-text" id="val-drawioBg">纯白底</span>
           <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
-      </div>
+      </button>
 
-      <div class="nk-row nk-select-row" id="rowDrawioLang">
+      <button type="button" class="nk-row nk-btn-row nk-picker-row" data-picker="drawioLang" id="rowDrawioLang">
         <span class="nk-row-left">编辑器语言</span>
-        <span class="nk-inline-select">
-          <select id="drawioLang">
-            <option value="zh">简体中文</option>
-            <option value="en">English</option>
-            <option value="auto">跟随浏览器</option>
-          </select>
+        <span class="nk-picker-val">
+          <span class="nk-picker-text" id="val-drawioLang">简体中文</span>
           <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </span>
-      </div>
+      </button>
     </div>
 
     <div class="nk-divider"></div>
@@ -235,6 +195,10 @@
       <div id="feedback" class="nk-feedback" role="status" aria-live="polite"></div>
     </footer>
   </div>
+
+  <!-- Notion-native custom popover picker (replaces ugly OS <select> menus) -->
+  <div class="nk-picker-backdrop" id="pickerBackdrop" hidden></div>
+  <div class="nk-picker-menu" id="pickerMenu" role="listbox" hidden></div>
 
   <script src="../core/settings.js"></script>
   <script src="../features/drawio/svg-utils.js"></script>

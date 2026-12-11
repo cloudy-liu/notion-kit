@@ -33,6 +33,28 @@
     return null;
   }
 
+  function extractSpaceIdFromUrl(rawSrc) {
+    if (!rawSrc || typeof rawSrc !== 'string') return '';
+    let decoded = rawSrc;
+    for (let i = 0; i < 2; i++) {
+      try {
+        const next = decodeURIComponent(decoded);
+        if (next === decoded) break;
+        decoded = next;
+      } catch {
+        break;
+      }
+    }
+    // Matches Notion S3 / img.notionusercontent.com / file.notion.so paths:
+    // .../prod-files-secure/<spaceId>/<fileId>/<filename>
+    // .../secure.notion-static.com/<fileId>/<filename>
+    // .../f/f/<spaceId>/<fileId>/<filename>
+    const s3Match = decoded.match(
+      /(?:prod-files-secure(?:\.s3\.[^/]+)?|\/f\/[a-z])\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//i
+    );
+    return s3Match ? s3Match[1].toLowerCase() : '';
+  }
+
   function parseNotionImageMeta(img) {
     if (!img) return null;
     const rawSrc = img.getAttribute('src') || img.src || '';
@@ -50,7 +72,7 @@
     const params = parsed.searchParams;
     const filename = svgUtils.extractFilenameFromUrl(rawSrc);
     const blockId = params.get('id') || findBlockIdFromDom(img);
-    const spaceId = params.get('spaceId') || '';
+    const spaceId = params.get('spaceId') || extractSpaceIdFromUrl(rawSrc) || '';
     const userId = params.get('userId') || '';
 
     return {
@@ -101,15 +123,139 @@
     return json;
   }
 
-  async function fetchSvgSource(url) {
-    const res = await fetch(url, {
-      method: 'GET',
-      credentials: 'include',
-    });
+  function unwrapRecordValue(entry) {
+    if (!entry || typeof entry !== 'object') return null;
+    let cur = entry.value !== undefined ? entry.value : entry;
+    if (cur && typeof cur === 'object' && cur.value && typeof cur.value === 'object' && cur.value.id) {
+      cur = cur.value;
+    }
+    return cur && typeof cur === 'object' && cur.id ? cur : null;
+  }
+
+  function looksLikeSvg(text) {
+    return typeof text === 'string' && /<svg\b|<mxfile\b/i.test(text);
+  }
+
+  async function fetchTextSafe(url, credentials) {
+    const res = await fetch(url, { method: 'GET', credentials });
     if (!res.ok) {
-      throw new Error(`Failed to fetch SVG (${res.status})`);
+      throw new Error(`HTTP ${res.status}`);
     }
     return await res.text();
+  }
+
+  async function fetchSvgSource(url) {
+    return await fetchTextSafe(url, 'include');
+  }
+
+  /**
+   * Resolve full block metadata (spaceId/userId/source) and fetch the unmodified raw SVG
+   * (preserving embedded <mxfile> even when Notion renders via img.notionusercontent.com /size/ CDN).
+   */
+  async function resolveAndFetchDiagram(meta) {
+    let spaceId = meta.spaceId || '';
+    let userId = meta.userId || '';
+    let filename = meta.filename || 'diagram.drawio.svg';
+    let rawSource = '';
+
+    const parsedUrl = new URL(meta.url, window.location.origin);
+    const isSameOrigin = parsedUrl.origin === window.location.origin;
+
+    // 1. If already same-origin (/image/...) and spaceId is known, fetch directly first
+    if (isSameOrigin && spaceId) {
+      try {
+        const text = await fetchTextSafe(meta.url, 'include');
+        if (looksLikeSvg(text)) {
+          return { svgSource: text, blockId: meta.blockId, spaceId, userId, filename };
+        }
+      } catch {
+        // Fall through to block-record resolution
+      }
+    }
+
+    // 2. Query Notion block record same-origin to recover exact spaceId, userId, and original source URI
+    if (meta.blockId) {
+      try {
+        const rec = await postNotionJson('getRecordValues', {
+          requests: [{ table: 'block', id: meta.blockId }],
+        });
+        const block = unwrapRecordValue(rec && rec.results && rec.results[0]);
+        if (block) {
+          if (!spaceId && block.space_id) spaceId = block.space_id;
+          if (!userId && block.last_edited_by_id) userId = block.last_edited_by_id;
+          const srcArr = block.properties && block.properties.source;
+          if (Array.isArray(srcArr) && Array.isArray(srcArr[0]) && typeof srcArr[0][0] === 'string') {
+            rawSource = srcArr[0][0];
+          }
+          const titleArr = block.properties && block.properties.title;
+          if (
+            !svgUtils.isDrawioSvgFilename(filename) &&
+            Array.isArray(titleArr) &&
+            Array.isArray(titleArr[0]) &&
+            typeof titleArr[0][0] === 'string'
+          ) {
+            filename = titleArr[0][0];
+          }
+        }
+      } catch {
+        // Continue with fallbacks
+      }
+    }
+
+    // 3. Prefer Notion's same-origin /image/ proxy for rawSource (returns untouched original SVG + <mxfile>)
+    if (rawSource && meta.blockId && spaceId) {
+      const proxyUrl =
+        `${window.location.origin}/image/${encodeURIComponent(rawSource)}` +
+        `?table=block&id=${encodeURIComponent(meta.blockId)}` +
+        `&spaceId=${encodeURIComponent(spaceId)}&cache=v2`;
+      try {
+        const text = await fetchTextSafe(proxyUrl, 'include');
+        if (looksLikeSvg(text)) {
+          return { svgSource: text, blockId: meta.blockId, spaceId, userId, filename };
+        }
+      } catch {
+        // Try signed file URL next
+      }
+
+      // 4. Fallback: request a signed file download URL via Notion API
+      try {
+        const signed = await postNotionJson('getSignedFileUrls', {
+          urls: [
+            {
+              url: rawSource,
+              permissionRecord: { table: 'block', id: meta.blockId, spaceId },
+            },
+          ],
+        });
+        const signedUrl = signed && Array.isArray(signed.signedUrls) ? signed.signedUrls[0] : '';
+        if (signedUrl) {
+          const text = await fetchTextSafe(signedUrl, 'omit');
+          if (looksLikeSvg(text)) {
+            return { svgSource: text, blockId: meta.blockId, spaceId, userId, filename };
+          }
+        }
+      } catch {
+        // Try direct URL fallbacks next
+      }
+    }
+
+    // 5. Fallback: try direct img URL (stripped of /size/... first, then raw)
+    const strippedUrl = meta.url.replace(/\/size\/[^/?#]+/i, '');
+    const candidates = strippedUrl !== meta.url ? [strippedUrl, meta.url] : [meta.url];
+    let lastErr = null;
+    for (const candidate of candidates) {
+      try {
+        const cred = new URL(candidate, window.location.origin).origin === window.location.origin ? 'include' : 'omit';
+        const text = await fetchTextSafe(candidate, cred);
+        if (looksLikeSvg(text)) {
+          return { svgSource: text, blockId: meta.blockId, spaceId, userId, filename };
+        }
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    throw lastErr || new Error('无法获取该 Draw.io 图表的原始 SVG 内容，请刷新页面后重试。');
   }
 
   function buildImageFormatArgs({ url, width, height }) {
@@ -260,8 +406,10 @@
   const api = {
     isEditableNotionHost,
     findBlockIdFromDom,
+    extractSpaceIdFromUrl,
     parseNotionImageMeta,
     fetchSvgSource,
+    resolveAndFetchDiagram,
     buildImageFormatArgs,
     saveDiagramToBlock,
   };

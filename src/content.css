@@ -40,8 +40,10 @@ html.nk-outline-push .notion-frame .notion-scroller.vertical {
   box-sizing: border-box !important;
 }
 
-/* Hide Notion's native right-edge floating mini-bars while NotionKit Outline is active */
+/* Hide Notion's native right-edge floating TOC bars & hover popover while NotionKit Outline is active */
 [data-nk-hidden-native-toc="true"] {
+  display: none !important;
+  visibility: hidden !important;
   opacity: 0 !important;
   pointer-events: none !important;
 }
