@@ -139,75 +139,100 @@
       let currentImg = null;
       let hideTimer = null;
 
+      function ensureMounted() {
+        const frame = dom.findNotionFrame();
+        const useFrame = Boolean(frame && getComputedStyle(frame).position !== 'static');
+        const container = useFrame ? frame : document.body;
+        if (!container) return;
+        host.classList.toggle('is-fixed', !useFrame);
+        if (host.parentNode !== container) {
+          container.appendChild(host);
+        }
+      }
+
       function ensureDom() {
-        if (host) return;
-        host = document.createElement('div');
-        host.id = 'notion-kit-drawio-pill';
-        const shadow = host.attachShadow({ mode: 'open' });
-        shadow.innerHTML = `
-          <style>
-            :host { all: initial; }
-            .nk-pill {
-              position: fixed;
-              z-index: 2147483000;
-              display: none;
-              align-items: center;
-              gap: 5px;
-              height: 26px;
-              padding: 0 8px;
-              border: 0;
-              border-radius: 6px;
-              background: rgba(255, 255, 255, 0.94);
-              color: #37352f;
-              font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-              font-size: 12px;
-              font-weight: 500;
-              line-height: 1;
-              box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.08), 0 2px 4px rgba(15, 15, 15, 0.08);
-              cursor: pointer;
-              transition: background 100ms ease, color 100ms ease;
+        if (!host) {
+          host = document.createElement('div');
+          host.id = 'notion-kit-drawio-pill';
+          const shadow = host.attachShadow({ mode: 'open' });
+          shadow.innerHTML = `
+            <style>
+              :host {
+                all: initial;
+                position: absolute;
+                top: 0;
+                left: 0;
+                width: 0;
+                height: 0;
+                overflow: visible;
+                pointer-events: none;
+                z-index: 30;
+              }
+              :host(.is-fixed) {
+                position: fixed;
+              }
+              .nk-pill {
+                position: absolute;
+                pointer-events: auto;
+                display: none;
+                align-items: center;
+                gap: 5px;
+                height: 26px;
+                padding: 0 8px;
+                border: 0;
+                border-radius: 6px;
+                background: rgba(255, 255, 255, 0.94);
+                color: #37352f;
+                font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+                font-size: 12px;
+                font-weight: 500;
+                line-height: 1;
+                box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.08), 0 2px 4px rgba(15, 15, 15, 0.08);
+                cursor: pointer;
+                transition: background 100ms ease, color 100ms ease;
+              }
+              .nk-pill:hover {
+                background: #f7f7f5;
+              }
+              .nk-pill.is-dark {
+                background: rgba(37, 37, 37, 0.94);
+                color: rgba(255, 255, 255, 0.88);
+                box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 2px 6px rgba(0, 0, 0, 0.36);
+              }
+              .nk-pill.is-dark:hover {
+                background: #323232;
+              }
+              .nk-pill svg {
+                opacity: 0.76;
+                flex-shrink: 0;
+              }
+            </style>
+            <button type="button" class="nk-pill" title="双击图表或点击编辑（完整版 Draw.io）">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.4a1.4 1.4 0 0 1 2 2L5.6 12.2l-2.8.8.8-2.8 7.8-7.8Z"/></svg>
+              <span>编辑</span>
+            </button>
+          `;
+          btn = shadow.querySelector('.nk-pill');
+          btn.addEventListener('mouseenter', () => {
+            if (hideTimer) {
+              clearTimeout(hideTimer);
+              hideTimer = null;
             }
-            .nk-pill:hover {
-              background: #f7f7f5;
-            }
-            .nk-pill.is-dark {
-              background: rgba(37, 37, 37, 0.94);
-              color: rgba(255, 255, 255, 0.88);
-              box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1), 0 2px 6px rgba(0, 0, 0, 0.36);
-            }
-            .nk-pill.is-dark:hover {
-              background: #323232;
-            }
-            .nk-pill svg {
-              opacity: 0.76;
-              flex-shrink: 0;
-            }
-          </style>
-          <button type="button" class="nk-pill" title="双击图表或点击编辑（完整版 Draw.io）">
-            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.4a1.4 1.4 0 0 1 2 2L5.6 12.2l-2.8.8.8-2.8 7.8-7.8Z"/></svg>
-            <span>编辑</span>
-          </button>
-        `;
-        btn = shadow.querySelector('.nk-pill');
-        btn.addEventListener('mouseenter', () => {
-          if (hideTimer) {
-            clearTimeout(hideTimer);
-            hideTimer = null;
-          }
-        });
-        btn.addEventListener('mouseleave', () => scheduleHide());
-        btn.addEventListener('click', (evt) => {
-          evt.preventDefault();
-          evt.stopPropagation();
-          const img = currentImg;
-          hide();
-          if (img) openEditorForImage(img);
-        });
-        document.body.appendChild(host);
+          });
+          btn.addEventListener('mouseleave', () => scheduleHide());
+          btn.addEventListener('click', (evt) => {
+            evt.preventDefault();
+            evt.stopPropagation();
+            const img = currentImg;
+            hide();
+            if (img) openEditorForImage(img);
+          });
+        }
+        ensureMounted();
       }
 
       function positionFor(img) {
-        if (!btn || !img || !document.body.contains(img)) {
+        if (!btn || !host || !img || !document.body.contains(img)) {
           hide();
           return;
         }
@@ -217,8 +242,17 @@
           return;
         }
         btn.classList.toggle('is-dark', Boolean(dom && dom.isNotionDarkTheme && dom.isNotionDarkTheme()));
-        const left = Math.max(12, Math.min(rect.left + 8, window.innerWidth - 96));
-        const top = Math.max(52, Math.min(rect.top + 8, window.innerHeight - 36));
+        const isFixed = host.classList.contains('is-fixed');
+        const boundsRect =
+          !isFixed && host.parentElement
+            ? host.parentElement.getBoundingClientRect()
+            : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+        const relLeft = rect.left - boundsRect.left + 8;
+        const relTop = rect.top - boundsRect.top + 8;
+        const maxLeft = Math.max(8, boundsRect.width - 96);
+        const maxTop = Math.max(52, boundsRect.height - 36);
+        const left = Math.max(8, Math.min(relLeft, maxLeft));
+        const top = Math.max(52, Math.min(relTop, maxTop));
         btn.style.left = `${Math.round(left)}px`;
         btn.style.top = `${Math.round(top)}px`;
         btn.style.display = 'inline-flex';

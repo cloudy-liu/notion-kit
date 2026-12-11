@@ -14,7 +14,18 @@
   const OUTLINE_CSS = `
     :host {
       all: initial;
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 0;
+      height: 0;
+      overflow: visible;
+      pointer-events: none;
+      z-index: 25;
       font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    :host(.is-fixed) {
+      position: fixed;
     }
     * {
       box-sizing: border-box;
@@ -33,12 +44,12 @@
       --text-muted: rgba(55, 53, 47, 0.45);
       --scroll-thumb: rgba(55, 53, 47, 0.12);
       --focus-blue: #2383e2;
-      position: fixed;
-      top: 64px;
+      position: absolute;
+      top: var(--nk-outline-top, 64px);
       right: 20px;
-      max-height: calc(100vh - 124px);
+      max-height: calc(100vh - var(--nk-outline-top, 64px) - 36px);
       width: 240px;
-      z-index: 2147482000;
+      pointer-events: auto;
       display: none;
       flex-direction: column;
       background: transparent;
@@ -304,10 +315,10 @@
       --bar: rgba(55, 53, 47, 0.24);
       --bar-hover: rgba(55, 53, 47, 0.65);
       --tab-hover: rgba(55, 53, 47, 0.055);
-      position: fixed;
+      position: absolute;
       top: 124px;
       right: 14px;
-      z-index: 2147482000;
+      pointer-events: auto;
       display: none;
       flex-direction: column;
       align-items: flex-end;
@@ -420,8 +431,26 @@
     const listEl = panel.querySelector('.nk-list');
 
     function ensureMounted() {
-      if (!document.body.contains(host)) {
-        document.body.appendChild(host);
+      const frame = dom.findNotionFrame();
+      const useFrame = Boolean(frame && getComputedStyle(frame).position !== 'static');
+      const container = useFrame ? frame : document.body;
+      if (!container) return;
+      host.classList.toggle('is-fixed', !useFrame);
+      if (host.parentNode !== container) {
+        container.appendChild(host);
+      }
+
+      if (useFrame) {
+        const topbar = frame.querySelector('.notion-topbar');
+        const frameRect = frame.getBoundingClientRect();
+        let topOffset = 18;
+        if (topbar) {
+          const tbRect = topbar.getBoundingClientRect();
+          topOffset = Math.max(56, Math.round(tbRect.bottom - frameRect.top + 16));
+        }
+        panel.style.setProperty('--nk-outline-top', `${topOffset}px`);
+      } else {
+        panel.style.setProperty('--nk-outline-top', '64px');
       }
     }
 
@@ -573,8 +602,15 @@
       const contentRect = pageContent ? pageContent.getBoundingClientRect() : null;
       const unpushedRight = contentRect ? contentRect.right + (currentlyPushed ? currentPushVal / 2 : 0) : null;
 
+      const frame = dom.findNotionFrame();
+      const frameRect = frame ? frame.getBoundingClientRect() : null;
+      const effectiveRightEdge =
+        frameRect && frameRect.right > 0
+          ? Math.min(window.innerWidth, frameRect.right)
+          : window.innerWidth;
+
       const layout = parser.computeOutlineLayout({
-        viewportWidth: window.innerWidth,
+        viewportWidth: effectiveRightEdge,
         contentRight: unpushedRight,
         outlineWidth: config.width,
         isOpen,
