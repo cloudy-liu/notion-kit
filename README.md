@@ -29,7 +29,7 @@
 
 1. 克隆或下载本仓库到本地：
    ```bash
-   git clone https://github.com/<your-username>/notion-drawio-studio.git
+   git clone https://github.com/cloudy-liu/notion-drawio-studio.git
    ```
 2. 在 Chrome 地址栏打开 `chrome://extensions/`（Edge 为 `edge://extensions/`）。
 3. 打开右上角的 **「开发者模式」** 开关。
