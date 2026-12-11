@@ -45,10 +45,9 @@
       width: 960, // px, clamped 680..1800
     }),
     typography: Object.freeze({
-      githubStyle: true,
-      bodyFont: 'github',
-      codeFont: 'github',
-      codeSize: 13, // px, clamped 11..18
+      bodyFont: 'notion', // 'notion' (default: untouched) | 'github' | 'noto' | 'yahei'
+      codeFont: 'notion', // 'notion' (default: untouched) | 'github' | 'cascadia-mono' | 'cascadia-code' | 'source-code-pro' | 'hack' | 'consolas'
+      codeSize: 0, // 0 = default (untouched), or 11..18 px
     }),
   });
 
@@ -110,18 +109,19 @@
 
   function normalizeTypographySettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
+    const rawSize = Number(src.codeSize);
+    const codeSize =
+      Number.isFinite(rawSize) && rawSize > 0
+        ? clampInt(rawSize, 11, 18, 13)
+        : 0;
     return {
-      githubStyle:
-        typeof src.githubStyle === 'boolean'
-          ? src.githubStyle
-          : DEFAULT_SETTINGS.typography.githubStyle,
       bodyFont: VALID_BODY_FONTS.has(src.bodyFont)
         ? src.bodyFont
         : DEFAULT_SETTINGS.typography.bodyFont,
       codeFont: VALID_CODE_FONTS.has(src.codeFont)
         ? src.codeFont
         : DEFAULT_SETTINGS.typography.codeFont,
-      codeSize: clampInt(src.codeSize, 11, 18, DEFAULT_SETTINGS.typography.codeSize),
+      codeSize,
     };
   }
 

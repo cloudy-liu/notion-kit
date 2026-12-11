@@ -1,8 +1,7 @@
 /**
- * NotionKit Feature Module: GitHub Markdown Style & Code Typography
- * - 1-click switch for GitHub Primer Markdown styling (headings underline, tables,
- *   blockquotes, calm neutral inline code pills, bordered code blocks, callouts).
- * - Independent controls for body font stack, code monospace font, and code block font size.
+ * NotionKit Feature Module: Optional Font & Code Typography
+ * - Opt-in only: defaults to untouched Notion native fonts and code size.
+ * - Lets users selectively override body font, code monospace font, and code block font size.
  * - Strictly scoped to Notion page prose so topbar, sidebars, overlays, and KaTeX stay untouched.
  */
 (function initTypographyFeature(root) {
@@ -15,13 +14,11 @@
 
     function apply() {
       const docEl = document.documentElement;
-      const ghOn = Boolean(config.githubStyle);
-
-      docEl.classList.toggle('nk-gh-style', ghOn);
+      // Clean up legacy class if migrating from an earlier build
+      docEl.classList.remove('nk-gh-style');
 
       const bodyStack = settingsLib.BODY_FONT_STACKS[config.bodyFont] || '';
-      const applyBodyFont = ghOn ? Boolean(bodyStack) : config.bodyFont !== 'notion' && config.bodyFont !== 'github' && Boolean(bodyStack);
-      if (applyBodyFont) {
+      if (bodyStack) {
         docEl.style.setProperty('--nk-body-font', bodyStack);
         docEl.classList.add('nk-body-font-active');
       } else {
@@ -30,8 +27,7 @@
       }
 
       const codeStack = settingsLib.CODE_FONT_STACKS[config.codeFont] || '';
-      const applyCodeFont = Boolean(codeStack) && (ghOn || config.codeFont !== 'github');
-      if (applyCodeFont) {
+      if (codeStack) {
         docEl.style.setProperty('--nk-code-font', codeStack);
         docEl.style.setProperty(
           '--nk-code-ligatures',
@@ -44,8 +40,7 @@
         docEl.style.removeProperty('--nk-code-ligatures');
       }
 
-      const applyCodeSize = ghOn || config.codeSize !== settingsLib.DEFAULT_SETTINGS.typography.codeSize;
-      if (applyCodeSize) {
+      if (config.codeSize > 0) {
         docEl.style.setProperty('--nk-code-size', `${config.codeSize}px`);
         docEl.classList.add('nk-code-size-active');
       } else {
@@ -63,7 +58,6 @@
       },
       getStatus() {
         return {
-          githubStyle: config.githubStyle,
           bodyFont: config.bodyFont,
           codeFont: config.codeFont,
           codeSize: config.codeSize,

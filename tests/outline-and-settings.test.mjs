@@ -14,6 +14,9 @@ test('normalizeSettings provides clean defaults and migrates legacy flat drawio 
   assert.equal(defaults.outline.width, 240);
   assert.equal(defaults.pageWidth.enabled, true);
   assert.equal(defaults.pageWidth.width, 960);
+  assert.equal(defaults.typography.bodyFont, 'notion');
+  assert.equal(defaults.typography.codeFont, 'notion');
+  assert.equal(defaults.typography.codeSize, 0);
 
   // Legacy flat keys from v0.1 notion-drawio-studio migrate seamlessly
   const migrated = settingsLib.normalizeSettings({
@@ -31,13 +34,12 @@ test('normalizeSettings provides clean defaults and migrates legacy flat drawio 
   const clamped = settingsLib.normalizeSettings({
     pageWidth: { enabled: true, width: 5000 },
     outline: { enabled: true, width: 99, maxLevel: 9 },
-    typography: { githubStyle: false, bodyFont: 'invalid', codeFont: 'hack', codeSize: 99 },
+    typography: { bodyFont: 'invalid', codeFont: 'hack', codeSize: 99 },
   });
   assert.equal(clamped.pageWidth.width, 1800);
   assert.equal(clamped.outline.width, 180);
   assert.equal(clamped.outline.maxLevel, 3);
-  assert.equal(clamped.typography.githubStyle, false);
-  assert.equal(clamped.typography.bodyFont, 'github');
+  assert.equal(clamped.typography.bodyFont, 'notion');
   assert.equal(clamped.typography.codeFont, 'hack');
   assert.equal(clamped.typography.codeSize, 18);
 });

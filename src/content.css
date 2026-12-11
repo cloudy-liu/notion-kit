@@ -40,7 +40,7 @@ html.nk-outline-push .notion-frame .notion-scroller.vertical {
   box-sizing: border-box !important;
 }
 
-/* Hide Notion's native right-edge floating mini-bars while NotionKit Outline is expanded */
+/* Hide Notion's native right-edge floating mini-bars while NotionKit Outline is active */
 [data-nk-hidden-native-toc="true"] {
   opacity: 0 !important;
   pointer-events: none !important;
@@ -56,42 +56,7 @@ html.nk-outline-push .notion-frame .notion-scroller.vertical {
   animation: nkHeadingPulse 1.1s ease-out;
 }
 
-/* ==========================================================================
-   4. GitHub Markdown Style & Code Typography (Module 4)
-   Strictly scoped to Notion document prose; topbar, sidebars, overlays & KaTeX untouched.
-   ========================================================================== */
-
-html.nk-gh-style {
-  --nk-gh-fg: #1f2328;
-  --nk-gh-muted: #59636e;
-  --nk-gh-border: #d1d9e0;
-  --nk-gh-border-muted: rgba(209, 217, 224, 0.72);
-  --nk-gh-quote-border: #d0d7de;
-  --nk-gh-code-bg: #f6f8fa;
-  --nk-gh-inline-bg: rgba(129, 139, 152, 0.14);
-  --nk-gh-inline-fg: #1f2328;
-  --nk-gh-table-head: #f6f8fa;
-  --nk-gh-table-alt: #f6f8fa;
-  --nk-gh-callout-bg: #f6f8fa;
-}
-
-html.nk-gh-style body.dark,
-html.nk-gh-style body.notion-dark-theme,
-html.nk-gh-style .notion-dark-theme {
-  --nk-gh-fg: #e6edf3;
-  --nk-gh-muted: #8b949e;
-  --nk-gh-border: #30363d;
-  --nk-gh-border-muted: rgba(48, 54, 61, 0.75);
-  --nk-gh-quote-border: #3d444d;
-  --nk-gh-code-bg: #161b22;
-  --nk-gh-inline-bg: rgba(110, 118, 129, 0.36);
-  --nk-gh-inline-fg: #e6edf3;
-  --nk-gh-table-head: #161b22;
-  --nk-gh-table-alt: rgba(255, 255, 255, 0.03);
-  --nk-gh-callout-bg: rgba(110, 118, 129, 0.1);
-}
-
-/* Body font stack (preserves KaTeX, code blocks, and inline code) */
+/* 4. Optional Body Font, Code Font & Code Block Font Size (all inactive by default) */
 html.nk-body-font-active .notion-frame .notion-page-content,
 html.nk-body-font-active .notion-frame .layout .notion-page-block,
 html.nk-body-font-active .notion-frame .notion-page-content .notion-text-block,
@@ -108,116 +73,6 @@ html.nk-body-font-active .notion-frame .notion-page-content .notion-simple_table
   font-family: var(--nk-body-font) !important;
 }
 
-/* GitHub Primer reading rhythm & headings with signature bottom hairlines */
-html.nk-gh-style .notion-frame .notion-page-content {
-  color: var(--nk-gh-fg);
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-text-block,
-html.nk-gh-style .notion-frame .notion-page-content .notion-bulleted_list-block,
-html.nk-gh-style .notion-frame .notion-page-content .notion-numbered_list-block {
-  line-height: 1.65;
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-header-block {
-  margin-top: 24px !important;
-  margin-bottom: 12px !important;
-  padding-bottom: 0.3em !important;
-  border-bottom: 1px solid var(--nk-gh-border) !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.01em;
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-sub_header-block {
-  margin-top: 22px !important;
-  margin-bottom: 10px !important;
-  padding-bottom: 0.25em !important;
-  border-bottom: 1px solid var(--nk-gh-border-muted) !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.01em;
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-sub_sub_header-block {
-  margin-top: 18px !important;
-  margin-bottom: 8px !important;
-  font-weight: 600 !important;
-}
-
-/* GitHub Blockquotes: 3.5px cool-gray left bar + muted prose ink */
-html.nk-gh-style .notion-frame .notion-page-content .notion-quote-block blockquote,
-html.nk-gh-style .notion-frame .notion-page-content .notion-quote-block [style*="border-left"] {
-  border-left: 3.5px solid var(--nk-gh-quote-border) !important;
-  color: var(--nk-gh-muted) !important;
-  padding-left: 14px !important;
-}
-
-/* GitHub Simple Markdown Tables: crisp borders, tinted header row & subtle zebra stripes */
-html.nk-gh-style .notion-frame .notion-page-content .notion-table-block table,
-html.nk-gh-style .notion-frame .notion-page-content .notion-simple_table-block table {
-  border-collapse: collapse !important;
-  border-color: var(--nk-gh-border) !important;
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-table-block td,
-html.nk-gh-style .notion-frame .notion-page-content .notion-table-block th,
-html.nk-gh-style .notion-frame .notion-page-content .notion-simple_table-block td,
-html.nk-gh-style .notion-frame .notion-page-content .notion-simple_table-block th {
-  border-color: var(--nk-gh-border) !important;
-  padding: 6px 13px !important;
-  line-height: 1.55 !important;
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-table-block tr:first-child td,
-html.nk-gh-style .notion-frame .notion-page-content .notion-table-block tr:first-child th,
-html.nk-gh-style .notion-frame .notion-page-content .notion-simple_table-block tr:first-child td,
-html.nk-gh-style .notion-frame .notion-page-content .notion-simple_table-block tr:first-child th {
-  background-color: var(--nk-gh-table-head) !important;
-  font-weight: 600 !important;
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-table-block tr:nth-child(2n) td,
-html.nk-gh-style .notion-frame .notion-page-content .notion-simple_table-block tr:nth-child(2n) td {
-  background-color: var(--nk-gh-table-alt) !important;
-}
-
-/* GitHub Callout & Divider polish */
-html.nk-gh-style .notion-frame .notion-page-content .notion-callout-block > div {
-  border-radius: 6px !important;
-  border: 1px solid var(--nk-gh-border) !important;
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-divider-block [role="separator"] {
-  border-bottom-width: 2px !important;
-  border-bottom-color: var(--nk-gh-border) !important;
-}
-
-/* GitHub Code Block Surface */
-html.nk-gh-style .notion-frame .notion-page-content .notion-code-block :has(> .line-numbers),
-html.nk-gh-style .notion-frame .notion-page-content .notion-code-block pre {
-  background-color: var(--nk-gh-code-bg) !important;
-  border: 1px solid var(--nk-gh-border) !important;
-  border-radius: 6px !important;
-}
-
-/* GitHub Inline Code: calm neutral pill replacing Notion's coral-red */
-html.nk-gh-style .notion-frame .notion-page-content span[style*="SFMono-Regular"],
-html.nk-gh-style .notion-frame .notion-page-content :not(pre) > code {
-  color: var(--nk-gh-inline-fg) !important;
-  background-color: var(--nk-gh-inline-bg) !important;
-  border-radius: 6px !important;
-  padding: 0.16em 0.42em !important;
-  font-size: 0.85em !important;
-}
-
-html.nk-gh-style .notion-frame .notion-page-content .notion-code-block span[style*="SFMono-Regular"],
-html.nk-gh-style .notion-frame .notion-page-content .notion-code-block code {
-  background-color: transparent !important;
-  padding: 0 !important;
-  border-radius: 0 !important;
-  font-size: inherit !important;
-}
-
-/* Code Monospace Font (works with GitHub style and independently) */
 html.nk-code-font-active .notion-frame .notion-page-content .notion-code-block .line-numbers,
 html.nk-code-font-active .notion-frame .notion-page-content .notion-code-block .line-numbers [contenteditable],
 html.nk-code-font-active .notion-frame .notion-page-content .notion-code-block .line-numbers .notranslate,
@@ -230,7 +85,6 @@ html.nk-code-font-active .notion-frame .notion-page-content span[style*="monospa
   font-variant-ligatures: var(--nk-code-ligatures, none) !important;
 }
 
-/* Code Block Font Size (scoped strictly to code content & line numbers; leaves code toolbar untouched) */
 html.nk-code-size-active .notion-frame .notion-page-content .notion-code-block .line-numbers,
 html.nk-code-size-active .notion-frame .notion-page-content .notion-code-block .line-numbers [contenteditable],
 html.nk-code-size-active .notion-frame .notion-page-content .notion-code-block .line-numbers .notranslate,

@@ -42,7 +42,7 @@
 
     <div class="nk-divider"></div>
 
-    <!-- Section 2: 外观与核心开关 (4 main 1-click toggles) -->
+    <!-- Section 2: 外观 (3 core toggles) -->
     <div class="nk-sec-label">外观</div>
 
     <label class="nk-row">
@@ -63,17 +63,6 @@
       </span>
       <span class="nk-switch">
         <input type="checkbox" id="outlineEnabled" />
-        <span class="nk-track"></span>
-      </span>
-    </label>
-
-    <label class="nk-row" title="一键切换 GitHub Markdown 排版（标题下划线、表格、引用、行内代码、代码块与字体）">
-      <span class="nk-row-left">
-        <svg class="nk-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="8 7 3 12 8 17"/><polyline points="16 7 21 12 16 17"/><line x1="14" y1="4" x2="10" y2="20"/></svg>
-        <span>GitHub 排版风格</span>
-      </span>
-      <span class="nk-switch">
-        <input type="checkbox" id="githubStyle" />
         <span class="nk-track"></span>
       </span>
     </label>
@@ -110,60 +99,66 @@
 
     <div class="nk-divider"></div>
 
-    <!-- Section 4: 排版与选项 -->
-    <div class="nk-sec-label">排版与选项</div>
+    <!-- Section 4: 字体与选项 (all font options opt-in, default untouched) -->
+    <div class="nk-sec-label">字体与选项</div>
+
+    <div class="nk-row nk-select-row">
+      <span class="nk-row-left">正文字体</span>
+      <span class="nk-inline-select">
+        <select id="bodyFont">
+          <option value="notion">默认</option>
+          <option value="github">GitHub (Segoe + 思源)</option>
+          <option value="noto">思源黑体 (Noto Sans)</option>
+          <option value="yahei">微软雅黑 UI</option>
+        </select>
+        <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </span>
+    </div>
 
     <div class="nk-row nk-select-row">
       <span class="nk-row-left">代码字体</span>
       <span class="nk-inline-select">
         <select id="codeFont">
+          <option value="notion">默认</option>
           <option value="github">GitHub 原生</option>
           <option value="cascadia-mono">Cascadia Mono</option>
           <option value="cascadia-code">Cascadia Code (连字)</option>
           <option value="source-code-pro">Source Code Pro</option>
           <option value="hack">Hack</option>
           <option value="consolas">Consolas</option>
-          <option value="notion">跟随 Notion</option>
         </select>
         <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
       </span>
     </div>
 
-    <div class="nk-row nk-row-static">
+    <div class="nk-row nk-select-row">
       <span class="nk-row-left">代码字号</span>
-      <span class="nk-stepper">
-        <button type="button" class="nk-step-btn" id="codeSizeDec" title="减小 1px">−</button>
-        <span class="nk-step-val" id="codeSizeVal">13px</span>
-        <button type="button" class="nk-step-btn" id="codeSizeInc" title="增大 1px">+</button>
-      </span>
-    </div>
-
-    <div class="nk-row nk-select-row" id="rowOutlineLevel">
-      <span class="nk-row-left">目录层级</span>
       <span class="nk-inline-select">
-        <select id="outlineMaxLevel">
-          <option value="3">H1 – H3</option>
-          <option value="2">H1 – H2</option>
+        <select id="codeSize">
+          <option value="0">默认</option>
+          <option value="12">12px</option>
+          <option value="13">13px</option>
+          <option value="14">14px</option>
+          <option value="15">15px</option>
+          <option value="16">16px</option>
         </select>
         <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
       </span>
     </div>
 
-    <!-- Collapsible More Settings row (matches Notion's ••• 更多 row) -->
+    <!-- Collapsible More Settings row -->
     <button type="button" class="nk-row nk-btn-row nk-more-trigger" id="moreToggleBtn" aria-expanded="false">
       <span class="nk-row-left nk-more-label">更多设置</span>
       <svg class="nk-more-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
     </button>
 
     <div class="nk-more-group" id="moreGroup">
-      <div class="nk-row nk-select-row">
-        <span class="nk-row-left">正文字体</span>
+      <div class="nk-row nk-select-row" id="rowOutlineLevel">
+        <span class="nk-row-left">目录层级</span>
         <span class="nk-inline-select">
-          <select id="bodyFont">
-            <option value="github">GitHub (Segoe + 思源)</option>
-            <option value="noto">思源黑体 (Noto Sans)</option>
-            <option value="yahei">微软雅黑 UI</option>
-            <option value="notion">跟随 Notion</option>
+          <select id="outlineMaxLevel">
+            <option value="3">H1 – H3</option>
+            <option value="2">H1 – H2</option>
           </select>
           <svg class="nk-chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
         </span>

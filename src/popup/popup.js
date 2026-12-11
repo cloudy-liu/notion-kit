@@ -21,13 +21,10 @@
   const pwValue = document.getElementById('pwValue');
   const pwEnabled = document.getElementById('pwEnabled');
 
-  // GitHub Style & Code Typography controls
-  const githubStyle = document.getElementById('githubStyle');
+  // Opt-in Font & Code Size controls (all default to untouched Notion styles)
   const bodyFont = document.getElementById('bodyFont');
   const codeFont = document.getElementById('codeFont');
-  const codeSizeDec = document.getElementById('codeSizeDec');
-  const codeSizeInc = document.getElementById('codeSizeInc');
-  const codeSizeVal = document.getElementById('codeSizeVal');
+  const codeSize = document.getElementById('codeSize');
 
   // Outline controls
   const outlineEnabled = document.getElementById('outlineEnabled');
@@ -86,11 +83,12 @@
       btn.classList.toggle('is-active', Number(btn.dataset.width) === cfg.pageWidth.width);
     }
 
-    // Typography & GitHub style
-    githubStyle.checked = cfg.typography.githubStyle;
+    // Opt-in Typography
     bodyFont.value = cfg.typography.bodyFont;
     codeFont.value = cfg.typography.codeFont;
-    codeSizeVal.textContent = `${cfg.typography.codeSize}px`;
+    codeSize.value = String(
+      [0, 12, 13, 14, 15, 16].includes(cfg.typography.codeSize) ? cfg.typography.codeSize : 0
+    );
 
     // Outline
     outlineEnabled.checked = cfg.outline.enabled;
@@ -122,17 +120,16 @@
     settingsLib.saveSettings(current);
   }
 
-  function collectFromControls({ overrideWidth, overrideCodeSize } = {}) {
+  function collectFromControls(overrideWidth) {
     return {
       pageWidth: {
         enabled: pwEnabled.checked,
         width: overrideWidth !== undefined ? overrideWidth : current.pageWidth.width,
       },
       typography: {
-        githubStyle: githubStyle.checked,
         bodyFont: bodyFont.value,
         codeFont: codeFont.value,
-        codeSize: overrideCodeSize !== undefined ? overrideCodeSize : current.typography.codeSize,
+        codeSize: Number(codeSize.value),
       },
       outline: {
         ...current.outline,
@@ -179,24 +176,16 @@
 
   for (const btn of tileBtns) {
     btn.addEventListener('click', () => {
-      persist(collectFromControls({ overrideWidth: Number(btn.dataset.width) }));
+      persist(collectFromControls(Number(btn.dataset.width)));
     });
   }
 
   pwDec.addEventListener('click', () => {
-    persist(collectFromControls({ overrideWidth: Math.max(680, current.pageWidth.width - 40) }));
+    persist(collectFromControls(Math.max(680, current.pageWidth.width - 40)));
   });
 
   pwInc.addEventListener('click', () => {
-    persist(collectFromControls({ overrideWidth: Math.min(1800, current.pageWidth.width + 40) }));
-  });
-
-  codeSizeDec.addEventListener('click', () => {
-    persist(collectFromControls({ overrideCodeSize: Math.max(11, current.typography.codeSize - 1) }));
-  });
-
-  codeSizeInc.addEventListener('click', () => {
-    persist(collectFromControls({ overrideCodeSize: Math.min(18, current.typography.codeSize + 1) }));
+    persist(collectFromControls(Math.min(1800, current.pageWidth.width + 40)));
   });
 
   moreToggleBtn.addEventListener('click', () => {
@@ -207,9 +196,9 @@
 
   for (const el of [
     pwEnabled,
-    githubStyle,
     bodyFont,
     codeFont,
+    codeSize,
     outlineEnabled,
     outlineHideNative,
     outlineMaxLevel,

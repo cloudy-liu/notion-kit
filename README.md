@@ -1,6 +1,6 @@
 # NotionKit
 
-> 模块化的 Notion 网页版效率增强套件（Chrome MV3）：**右侧全量常驻目录** + **全局自定义页面宽度** + **一键 GitHub Markdown 排版风格** + **双击完整版 Draw.io 编辑器**。零构建步骤、零后端、零常驻开销，每个模块独立开关。
+> 模块化的 Notion 网页版效率增强套件（Chrome MV3）：**右侧全量常驻目录** + **全局自定义页面宽度** + **可选正文/代码字体与字号** + **双击完整版 Draw.io 编辑器**。零构建步骤、零后端、零常驻开销，每个模块独立开关。
 
 *(Unofficial open-source Chrome extension — not affiliated with Notion Labs, Inc. or draw.io AG / JGraph Ltd.)*
 
@@ -21,12 +21,12 @@
 - 自动跳过全页数据库（表格 / 看板 / 画廊），不影响宽表浏览；
 - 与右侧常驻目录实时联动计算留白，拉宽时绝不互相遮挡。
 
-### 3. 一键 GitHub Markdown 排版与代码字体（GitHub Style & Typography）
-- **一键切换 GitHub Primer 风格**（完整适配浅色与深色模式）：
-  - **正文与标题**：自动切换 GitHub Windows 最佳中英混排栈（`Segoe UI + Noto Sans SC`），为 H1 / H2 加上 GitHub 标志性细底边分割线；
-  - **表格与引用**：简单表格升级为 GitHub 边框、浅灰表头与斑马纹；引用块升级为 `3.5px` 冷灰左竖线与柔和正文色；
-  - **行内代码与代码块**：行内代码替换为 GitHub 沉稳中性灰底胶囊（告别刺眼珊瑚红）；代码块加上 GitHub `#f6f8fa` / `#161b22` 边框卡片；
-- **代码字体 & 字号独立精调**：支持切换本机 `GitHub 原生 / Cascadia Mono / Cascadia Code (连字) / Source Code Pro / Hack / Consolas`，以及 `11px ~ 18px` 实时调节代码块字号（精准作用在代码与行号区，不影响代码块右上角工具栏）。
+### 3. 可选字体与代码字号（默认不修改）
+- **默认完全保持 Notion 原生字体与字号**，不做任何侵入式外观改动；
+- 需要时可在弹窗中按需单独选择：
+  - **正文字体**：`默认` / `GitHub (Segoe + 思源)` / `思源黑体 (Noto Sans)` / `微软雅黑 UI`；
+  - **代码字体**：`默认` / `GitHub 原生` / `Cascadia Mono` / `Cascadia Code (连字)` / `Source Code Pro` / `Hack` / `Consolas`；
+  - **代码字号**：`默认` / `12px ~ 16px`（精准作用在代码与行号区，不影响代码块右上角工具栏）。
 
 ### 4. Draw.io 完整编辑器（Full Draw.io Studio）
 - **查看模式零干扰**：页面内保持 Notion 原生 `.drawio.svg` 矢量渲染，写回时严格保持 `block_preserve_scale: true` + 精确宽高比例，彻底修掉官方插件保存后变超大裁切图的 Bug；默认导出不透明纯白底板（也支持自适应亮/暗模式），解决点击放大浮层透底重影；**Notion 桌面端、手机端零插件正常查看**；
@@ -58,7 +58,7 @@
 | **过滤目录章节** | 点目录右上角 🔍 图标输入关键词 |
 | **调整目录宽度** | 拖动目录左侧边缘，或在插件弹窗选择宽度 |
 | **调整页面宽度** | 点工具栏 NotionKit 图标 → 选择 `760 / 960 / 1120 / 1360` 或用 `− / +` 精细步进 |
-| **一键切 GitHub 风格** | 点工具栏 NotionKit 图标 → 开关「GitHub 排版风格」，并调节代码字体 / 代码字号 |
+| **自定义字体 / 代码字号** | 点工具栏 NotionKit 图标 → 按需选择正文字体 / 代码字体 / 代码字号（默认不改） |
 | **编辑 Draw.io 图表** | **双击**任意 `.drawio.svg` 图片，或点图块左上角悬浮「编辑」按钮 |
 | **新建 Draw.io 图表** | `Alt+Shift+D`，或点工具栏弹窗「新建 Draw.io 图表」/ 拖拽空白图表 |
 
@@ -81,7 +81,7 @@ notion-kit/
 │   │   ├── page-width/
 │   │   │   └── index.js            # 全局自定义页面宽度（自动跳过全页数据库）
 │   │   ├── typography/
-│   │   │   └── index.js            # 一键 GitHub Markdown 排版风格、正文字体、代码字体与字号
+│   │   │   └── index.js            # 可选正文字体、代码字体与代码字号（默认关闭）
 │   │   └── drawio/
 │   │       ├── svg-utils.js        # SVG 尺寸解析、白底归一化、mxfile 提取、空白图生成
 │   │       ├── notion-api.js       # Notion 同源上传与 block_preserve_scale: true 事务写回
