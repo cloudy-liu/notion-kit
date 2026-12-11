@@ -31,10 +31,15 @@ test('normalizeSettings provides clean defaults and migrates legacy flat drawio 
   const clamped = settingsLib.normalizeSettings({
     pageWidth: { enabled: true, width: 5000 },
     outline: { enabled: true, width: 99, maxLevel: 9 },
+    typography: { githubStyle: false, bodyFont: 'invalid', codeFont: 'hack', codeSize: 99 },
   });
   assert.equal(clamped.pageWidth.width, 1800);
   assert.equal(clamped.outline.width, 180);
   assert.equal(clamped.outline.maxLevel, 3);
+  assert.equal(clamped.typography.githubStyle, false);
+  assert.equal(clamped.typography.bodyFont, 'github');
+  assert.equal(clamped.typography.codeFont, 'hack');
+  assert.equal(clamped.typography.codeSize, 18);
 });
 
 test('buildHeadingTree nests H1/H2/H3 cleanly including skipped levels and maxLevel filtering', () => {
@@ -164,5 +169,123 @@ test('computeOutlineLayout picks hidden, collapsed, float, or push accurately', 
       manualOverride: true,
     }),
     { mode: 'push', pushPx: 264 }
+  );
+});
+
+test('extractPageIdFromUrl handles Notion slugs, bare IDs, hyphenated UUIDs, and ?p= params', () => {
+  assert.equal(
+    parser.extractPageIdFromUrl(
+      'https://app.notion.com/p/Title-34d7344d42e78188b419d79ee3ce794b'
+    ),
+    '34d7344d-42e7-8188-b419-d79ee3ce794b'
+  );
+  assert.equal(
+    parser.extractPageIdFromUrl(
+      'https://www.notion.so/cloudy/34d7344d42e78188b419d79ee3ce794b?v=abc'
+    ),
+    '34d7344d-42e7-8188-b419-d79ee3ce794b'
+  );
+  assert.equal(
+    parser.extractPageIdFromUrl(
+      'https://www.notion.so/workspace?p=34d7344d42e78188b419d79ee3ce794b&pm=s'
+    ),
+    '34d7344d-42e7-8188-b419-d79ee3ce794b'
+  );
+  assert.equal(parser.extractPageIdFromUrl('https://www.notion.so/login'), null);
+});
+
+test('extractHeadingsFromRecordMap traverses v2/v3 blocks in DFS order and skips sub-pages/toggles', () => {
+  const rootId = '00000000-0000-0000-0000-000000000001';
+  const blocks = {
+    [rootId]: {
+      value: {
+        value: {
+          id: rootId,
+          type: 'page',
+          content: ['b-h1', 'b-col-list', 'b-toggle', 'b-subpage', 'b-h2-bottom'],
+        },
+        role: 'editor',
+      },
+    },
+    'b-h1': {
+      value: {
+        id: 'b-h1',
+        type: 'header',
+        properties: { title: [['0. 一图看懂：'], ['frameworks/native', [['c']]]] },
+      },
+    },
+    'b-col-list': {
+      value: { id: 'b-col-list', type: 'column_list', content: ['b-col'] },
+    },
+    'b-col': {
+      value: { id: 'b-col', type: 'column', content: ['b-h3-in-col'] },
+    },
+    'b-h3-in-col': {
+      value: {
+        value: {
+          id: 'b-h3-in-col',
+          type: 'sub_sub_header',
+          properties: { title: [['核心维度速查对比']] },
+        },
+      },
+    },
+    'b-toggle': {
+      value: { id: 'b-toggle', type: 'toggle', content: ['b-hidden-h2'] },
+    },
+    'b-hidden-h2': {
+      value: { id: 'b-hidden-h2', type: 'sub_header', properties: { title: [['折叠里不该出现']] } },
+    },
+    'b-subpage': {
+      value: { id: 'b-subpage', type: 'page', content: ['b-subpage-h1'] },
+    },
+    'b-subpage-h1': {
+      value: { id: 'b-subpage-h1', type: 'header', properties: { title: [['子页面标题不该出现']] } },
+    },
+    'b-h2-bottom': {
+      value: {
+        id: 'b-h2-bottom',
+        type: 'sub_header',
+        properties: { title: [['6. 深度剖析（虚拟化底部章节）']] },
+      },
+    },
+  };
+
+  const res = parser.extractHeadingsFromRecordMap(blocks, rootId, 3);
+  assert.deepEqual(
+    res.headings.map((h) => [h.id, h.level, h.text]),
+    [
+      ['b-h1', 1, '0. 一图看懂：frameworks/native'],
+      ['b-h3-in-col', 3, '核心维度速查对比'],
+      ['b-h2-bottom', 2, '6. 深度剖析（虚拟化底部章节）'],
+    ]
+  );
+  assert.ok(res.headings[0].orderIndex < res.headings[2].orderIndex);
+  assert.ok(res.headings[2].ratio > res.headings[0].ratio);
+  assert.equal(res.blockOrderMap['b-hidden-h2'], undefined);
+  assert.equal(res.blockOrderMap['b-subpage-h1'], undefined);
+});
+
+test('mergeOutlineHeadings preserves off-screen API headings while reflecting live DOM edits', () => {
+  const apiHeadings = [
+    { id: 'h1', level: 1, text: '旧标题', orderIndex: 1, ratio: 0.1, el: null },
+    { id: 'h2', level: 2, text: '中段章节', orderIndex: 5, ratio: 0.5, el: null },
+    { id: 'h3', level: 2, text: '底部虚拟化章节', orderIndex: 9, ratio: 0.9, el: null },
+  ];
+  const fakeEl1 = { id: 'el1' };
+  const fakeElNew = { id: 'elNew' };
+  const domHeadings = [
+    { id: 'h1', level: 1, text: '实时编辑后的标题', el: fakeEl1 },
+    { id: 'h-new', level: 2, text: '刚敲出来的新标题', el: fakeElNew },
+  ];
+
+  const merged = parser.mergeOutlineHeadings(apiHeadings, domHeadings);
+  assert.deepEqual(
+    merged.map((h) => [h.id, h.text, Boolean(h.el)]),
+    [
+      ['h1', '实时编辑后的标题', true],
+      ['h-new', '刚敲出来的新标题', true],
+      ['h2', '中段章节', false],
+      ['h3', '底部虚拟化章节', false],
+    ]
   );
 });

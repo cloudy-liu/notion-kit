@@ -21,6 +21,14 @@
   const pwValue = document.getElementById('pwValue');
   const pwEnabled = document.getElementById('pwEnabled');
 
+  // GitHub Style & Code Typography controls
+  const githubStyle = document.getElementById('githubStyle');
+  const bodyFont = document.getElementById('bodyFont');
+  const codeFont = document.getElementById('codeFont');
+  const codeSizeDec = document.getElementById('codeSizeDec');
+  const codeSizeInc = document.getElementById('codeSizeInc');
+  const codeSizeVal = document.getElementById('codeSizeVal');
+
   // Outline controls
   const outlineEnabled = document.getElementById('outlineEnabled');
   const outlineHideNative = document.getElementById('outlineHideNative');
@@ -39,6 +47,10 @@
   const rowDrawioBg = document.getElementById('rowDrawioBg');
   const rowDrawioLang = document.getElementById('rowDrawioLang');
   const dragLink = document.getElementById('dragTemplateLink');
+
+  // Collapsible More Settings
+  const moreToggleBtn = document.getElementById('moreToggleBtn');
+  const moreGroup = document.getElementById('moreGroup');
 
   let activeTabId = null;
   let tabConnected = false;
@@ -74,6 +86,12 @@
       btn.classList.toggle('is-active', Number(btn.dataset.width) === cfg.pageWidth.width);
     }
 
+    // Typography & GitHub style
+    githubStyle.checked = cfg.typography.githubStyle;
+    bodyFont.value = cfg.typography.bodyFont;
+    codeFont.value = cfg.typography.codeFont;
+    codeSizeVal.textContent = `${cfg.typography.codeSize}px`;
+
     // Outline
     outlineEnabled.checked = cfg.outline.enabled;
     outlineHideNative.checked = cfg.outline.hideNativeToc;
@@ -104,11 +122,17 @@
     settingsLib.saveSettings(current);
   }
 
-  function collectFromControls(overrideWidth) {
+  function collectFromControls({ overrideWidth, overrideCodeSize } = {}) {
     return {
       pageWidth: {
         enabled: pwEnabled.checked,
         width: overrideWidth !== undefined ? overrideWidth : current.pageWidth.width,
+      },
+      typography: {
+        githubStyle: githubStyle.checked,
+        bodyFont: bodyFont.value,
+        codeFont: codeFont.value,
+        codeSize: overrideCodeSize !== undefined ? overrideCodeSize : current.typography.codeSize,
       },
       outline: {
         ...current.outline,
@@ -155,20 +179,37 @@
 
   for (const btn of tileBtns) {
     btn.addEventListener('click', () => {
-      persist(collectFromControls(Number(btn.dataset.width)));
+      persist(collectFromControls({ overrideWidth: Number(btn.dataset.width) }));
     });
   }
 
   pwDec.addEventListener('click', () => {
-    persist(collectFromControls(Math.max(680, current.pageWidth.width - 40)));
+    persist(collectFromControls({ overrideWidth: Math.max(680, current.pageWidth.width - 40) }));
   });
 
   pwInc.addEventListener('click', () => {
-    persist(collectFromControls(Math.min(1800, current.pageWidth.width + 40)));
+    persist(collectFromControls({ overrideWidth: Math.min(1800, current.pageWidth.width + 40) }));
+  });
+
+  codeSizeDec.addEventListener('click', () => {
+    persist(collectFromControls({ overrideCodeSize: Math.max(11, current.typography.codeSize - 1) }));
+  });
+
+  codeSizeInc.addEventListener('click', () => {
+    persist(collectFromControls({ overrideCodeSize: Math.min(18, current.typography.codeSize + 1) }));
+  });
+
+  moreToggleBtn.addEventListener('click', () => {
+    const open = moreGroup.classList.toggle('is-open');
+    moreToggleBtn.classList.toggle('is-open', open);
+    moreToggleBtn.setAttribute('aria-expanded', String(open));
   });
 
   for (const el of [
     pwEnabled,
+    githubStyle,
+    bodyFont,
+    codeFont,
     outlineEnabled,
     outlineHideNative,
     outlineMaxLevel,

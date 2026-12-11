@@ -302,6 +302,29 @@ body {
   color: var(--nk-ink-3);
 }
 
+/* Collapsible 更多设置 disclosure row */
+.nk-more-label {
+  color: var(--nk-ink-2);
+  font-size: 12.5px;
+}
+
+.nk-more-chev {
+  color: var(--nk-ink-3);
+  transition: transform 120ms ease;
+}
+
+.nk-more-trigger.is-open .nk-more-chev {
+  transform: rotate(90deg);
+}
+
+.nk-more-group {
+  display: none;
+}
+
+.nk-more-group.is-open {
+  display: block;
+}
+
 /* Quiet Notion-style footer metadata */
 .nk-footer {
   padding: 4px 14px 2px;

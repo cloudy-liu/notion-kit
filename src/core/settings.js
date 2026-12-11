@@ -6,6 +6,25 @@
 (function initNotionKitSettings(root) {
   'use strict';
 
+  const BODY_FONT_STACKS = Object.freeze({
+    github:
+      '-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC", "Noto Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji"',
+    noto: '"Noto Sans SC", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif',
+    yahei: '"Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+    notion: '',
+  });
+
+  const CODE_FONT_STACKS = Object.freeze({
+    github:
+      'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Cascadia Mono", "Liberation Mono", monospace',
+    'cascadia-mono': '"Cascadia Mono", Consolas, ui-monospace, monospace',
+    'cascadia-code': '"Cascadia Code", Consolas, ui-monospace, monospace',
+    'source-code-pro': '"Source Code Pro", Consolas, ui-monospace, monospace',
+    hack: '"Hack", Consolas, ui-monospace, monospace',
+    consolas: 'Consolas, "Liberation Mono", ui-monospace, monospace',
+    notion: '',
+  });
+
   const DEFAULT_SETTINGS = Object.freeze({
     drawio: Object.freeze({
       enabled: true,
@@ -25,11 +44,19 @@
       enabled: true,
       width: 960, // px, clamped 680..1800
     }),
+    typography: Object.freeze({
+      githubStyle: true,
+      bodyFont: 'github',
+      codeFont: 'github',
+      codeSize: 13, // px, clamped 11..18
+    }),
   });
 
   const VALID_UIS = new Set(['kennedy', 'atlas', 'min', 'simple', 'sketch']);
   const VALID_LANGS = new Set(['auto', 'zh', 'en']);
   const VALID_BACKGROUNDS = new Set(['white', 'adaptive']);
+  const VALID_BODY_FONTS = new Set(Object.keys(BODY_FONT_STACKS));
+  const VALID_CODE_FONTS = new Set(Object.keys(CODE_FONT_STACKS));
 
   function clampInt(value, min, max, fallback) {
     const n = Number(value);
@@ -81,12 +108,30 @@
     };
   }
 
+  function normalizeTypographySettings(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+      githubStyle:
+        typeof src.githubStyle === 'boolean'
+          ? src.githubStyle
+          : DEFAULT_SETTINGS.typography.githubStyle,
+      bodyFont: VALID_BODY_FONTS.has(src.bodyFont)
+        ? src.bodyFont
+        : DEFAULT_SETTINGS.typography.bodyFont,
+      codeFont: VALID_CODE_FONTS.has(src.codeFont)
+        ? src.codeFont
+        : DEFAULT_SETTINGS.typography.codeFont,
+      codeSize: clampInt(src.codeSize, 11, 18, DEFAULT_SETTINGS.typography.codeSize),
+    };
+  }
+
   function normalizeSettings(raw) {
     const input = raw && typeof raw === 'object' ? raw : {};
     return {
       drawio: normalizeDrawioSettings(input.drawio, input),
       outline: normalizeOutlineSettings(input.outline),
       pageWidth: normalizePageWidthSettings(input.pageWidth),
+      typography: normalizeTypographySettings(input.typography),
     };
   }
 
@@ -132,10 +177,13 @@
 
   const api = {
     DEFAULT_SETTINGS,
+    BODY_FONT_STACKS,
+    CODE_FONT_STACKS,
     normalizeSettings,
     normalizeDrawioSettings,
     normalizeOutlineSettings,
     normalizePageWidthSettings,
+    normalizeTypographySettings,
     loadSettings,
     saveSettings,
     subscribeSettings,

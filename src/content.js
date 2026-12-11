@@ -17,6 +17,7 @@
   let drawioFeature = null;
   let outlineFeature = null;
   let pageWidthFeature = null;
+  let typographyFeature = null;
 
   function boot(initialSettings) {
     currentSettings = settingsLib.normalizeSettings(initialSettings);
@@ -40,6 +41,8 @@
         }
       },
     });
+
+    typographyFeature = root.NotionKitTypographyFeature.create(currentSettings.typography);
   }
 
   settingsLib.loadSettings((loaded) => {
@@ -51,6 +54,7 @@
     if (drawioFeature) drawioFeature.updateSettings(currentSettings.drawio);
     if (pageWidthFeature) pageWidthFeature.updateSettings(currentSettings.pageWidth);
     if (outlineFeature) outlineFeature.updateSettings(currentSettings.outline);
+    if (typographyFeature) typographyFeature.updateSettings(currentSettings.typography);
   });
 
   if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
@@ -64,6 +68,7 @@
           drawio: drawioFeature ? drawioFeature.getStatus() : null,
           outline: outlineFeature ? outlineFeature.getStatus() : null,
           pageWidth: pageWidthFeature ? pageWidthFeature.getStatus() : null,
+          typography: typographyFeature ? typographyFeature.getStatus() : null,
         });
         return false;
       }

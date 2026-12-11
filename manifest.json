@@ -47,6 +47,7 @@
         "src/features/outline/heading-parser.js",
         "src/features/outline/index.js",
         "src/features/page-width/index.js",
+        "src/features/typography/index.js",
         "src/content.js"
       ],
       "run_at": "document_end",

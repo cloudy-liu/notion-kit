@@ -131,11 +131,267 @@
     return { mode: 'push', pushPx: outlineWidth + 24 };
   }
 
+  /**
+   * Normalize a 32-char hex string or hyphenated UUID into canonical lowercase Notion UUID.
+   */
+  function formatNotionUuid(raw) {
+    if (!raw) return null;
+    const cleaned = String(raw).replace(/-/g, '').trim().toLowerCase();
+    if (!/^[0-9a-f]{32}$/.test(cleaned)) return null;
+    return (
+      cleaned.slice(0, 8) +
+      '-' +
+      cleaned.slice(8, 12) +
+      '-' +
+      cleaned.slice(12, 16) +
+      '-' +
+      cleaned.slice(16, 20) +
+      '-' +
+      cleaned.slice(20)
+    );
+  }
+
+  /**
+   * Extract the active Notion page UUID from a Notion URL (pathname slug or ?p= param).
+   */
+  function extractPageIdFromUrl(href) {
+    if (!href) return null;
+    let parsed;
+    try {
+      parsed = new URL(href);
+    } catch {
+      return formatNotionUuid(href);
+    }
+
+    const pathMatch = parsed.pathname.match(
+      /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{32})(?:\/)?$/i
+    );
+    if (pathMatch) {
+      return formatNotionUuid(pathMatch[1]);
+    }
+
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    for (let i = segments.length - 1; i >= 0; i--) {
+      const m = segments[i].match(/([0-9a-f]{32})$/i);
+      if (m) return formatNotionUuid(m[1]);
+    }
+
+    const pParam = parsed.searchParams.get('p');
+    if (pParam) {
+      return formatNotionUuid(pParam);
+    }
+    return null;
+  }
+
+  /**
+   * Unwrap both Notion recordMap v2 ({ value: block }) and v3 ({ value: { value: block, role } }).
+   */
+  function unwrapNotionBlock(entry) {
+    if (!entry || typeof entry !== 'object') return null;
+    let cur = entry.value !== undefined ? entry.value : entry;
+    if (cur && typeof cur === 'object' && cur.value && typeof cur.value === 'object' && cur.value.id) {
+      cur = cur.value;
+    }
+    return cur && typeof cur === 'object' && cur.id ? cur : null;
+  }
+
+  /**
+   * Flatten Notion's rich-text properties.title array into clean plain text.
+   */
+  function extractRichTextTitle(titleArray) {
+    if (!Array.isArray(titleArray)) return '';
+    const parts = [];
+    for (const seg of titleArray) {
+      if (!Array.isArray(seg) || seg.length === 0) continue;
+      const text = typeof seg[0] === 'string' ? seg[0] : '';
+      if (text === '‣') {
+        const decos = Array.isArray(seg[1]) ? seg[1] : [];
+        for (const d of decos) {
+          if (Array.isArray(d) && d[0] === 'e' && typeof d[1] === 'string') {
+            parts.push(d[1]);
+          }
+        }
+        continue;
+      }
+      parts.push(text);
+    }
+    return parts.join('').replace(/\s+/g, ' ').trim();
+  }
+
+  const INLINE_CONTAINER_TYPES = new Set([
+    'column_list',
+    'column',
+    'callout',
+    'quote',
+    'transclusion_container',
+    'transclusion_reference',
+    'synced_block',
+    'bulleted_list',
+    'numbered_list',
+    'to_do',
+    'paragraph',
+  ]);
+
+  const HEADING_TYPE_LEVEL = {
+    header: 1,
+    sub_header: 2,
+    sub_sub_header: 3,
+  };
+
+  /**
+   * Traverse a Notion recordMap.block dictionary from rootPageId in exact document DFS order,
+   * extracting all headings (even off-screen virtualized ones) plus a full blockOrderMap.
+   */
+  function extractHeadingsFromRecordMap(blocksById, rootPageId, maxLevel = 3) {
+    const empty = { headings: [], blockOrderMap: Object.create(null), totalBlocks: 0 };
+    if (!blocksById || typeof blocksById !== 'object' || !rootPageId) {
+      return empty;
+    }
+
+    const rootBlock = unwrapNotionBlock(blocksById[rootPageId]);
+    if (!rootBlock) return empty;
+
+    const visited = new Set();
+    const blockOrderMap = Object.create(null);
+    const headings = [];
+    let orderIndex = 0;
+
+    function walk(blockId, isRoot) {
+      if (!blockId || visited.has(blockId)) return;
+      visited.add(blockId);
+
+      const block = unwrapNotionBlock(blocksById[blockId]);
+      if (!block || block.alive === false) return;
+
+      const curIndex = orderIndex++;
+      blockOrderMap[block.id] = curIndex;
+
+      if (!isRoot) {
+        const level = HEADING_TYPE_LEVEL[block.type] || 0;
+        if (level >= 1 && level <= maxLevel) {
+          const text = extractRichTextTitle(block.properties && block.properties.title);
+          if (text) {
+            headings.push({
+              id: block.id,
+              level,
+              text,
+              orderIndex: curIndex,
+              el: null,
+            });
+          }
+        }
+      }
+
+      if (block.type === 'transclusion_reference') {
+        const ptr = block.format && block.format.transclusion_reference_pointer;
+        if (ptr && ptr.id) {
+          walk(ptr.id, false);
+        }
+      }
+
+      if (isRoot || INLINE_CONTAINER_TYPES.has(block.type)) {
+        const children = Array.isArray(block.content) ? block.content : [];
+        for (const childId of children) {
+          walk(childId, false);
+        }
+      }
+    }
+
+    walk(rootPageId, true);
+
+    const totalBlocks = Math.max(1, orderIndex);
+    for (const h of headings) {
+      h.ratio = Math.min(1, Math.max(0, h.orderIndex / totalBlocks));
+    }
+
+    return { headings, blockOrderMap, totalBlocks };
+  }
+
+  /**
+   * Merge full-page API headings with currently mounted live DOM headings.
+   * Preserves off-screen virtualized headings while keeping live DOM elements and edits fresh.
+   */
+  function mergeOutlineHeadings(apiHeadings, domHeadings) {
+    const safeApi = Array.isArray(apiHeadings) ? apiHeadings : [];
+    const safeDom = Array.isArray(domHeadings) ? domHeadings : [];
+
+    if (safeApi.length === 0) {
+      return safeDom.map((h, idx) => ({
+        ...h,
+        orderIndex: Number.isFinite(h.orderIndex) ? h.orderIndex : idx,
+        ratio: Number.isFinite(h.ratio) ? h.ratio : idx / Math.max(1, safeDom.length),
+      }));
+    }
+
+    const domById = new Map();
+    for (const dh of safeDom) {
+      domById.set(dh.id, dh);
+    }
+
+    const merged = [];
+    const seenIds = new Set();
+
+    for (const ah of safeApi) {
+      const live = domById.get(ah.id);
+      merged.push({
+        id: ah.id,
+        level: live ? live.level : ah.level,
+        text: live && live.text ? live.text : ah.text,
+        orderIndex: ah.orderIndex,
+        ratio: ah.ratio,
+        el: live ? live.el : null,
+      });
+      seenIds.add(ah.id);
+    }
+
+    // Splice any brand-new DOM headings not yet present in the API snapshot near their live neighbor
+    for (let i = 0; i < safeDom.length; i++) {
+      const dh = safeDom[i];
+      if (seenIds.has(dh.id)) continue;
+
+      let insertIdx = merged.length;
+      for (let prev = i - 1; prev >= 0; prev--) {
+        const anchorIdx = merged.findIndex((m) => m.id === safeDom[prev].id);
+        if (anchorIdx !== -1) {
+          insertIdx = anchorIdx + 1;
+          break;
+        }
+      }
+      if (insertIdx === merged.length) {
+        for (let next = i + 1; next < safeDom.length; next++) {
+          const anchorIdx = merged.findIndex((m) => m.id === safeDom[next].id);
+          if (anchorIdx !== -1) {
+            insertIdx = anchorIdx;
+            break;
+          }
+        }
+      }
+
+      merged.splice(insertIdx, 0, {
+        id: dh.id,
+        level: dh.level,
+        text: dh.text,
+        orderIndex: insertIdx,
+        ratio: insertIdx / Math.max(1, merged.length + 1),
+        el: dh.el || null,
+      });
+      seenIds.add(dh.id);
+    }
+
+    return merged;
+  }
+
   const api = {
     buildHeadingTree,
     filterHeadingTree,
     computeActiveHeadingId,
     computeOutlineLayout,
+    formatNotionUuid,
+    extractPageIdFromUrl,
+    unwrapNotionBlock,
+    extractRichTextTitle,
+    extractHeadingsFromRecordMap,
+    mergeOutlineHeadings,
   };
 
   if (typeof module !== 'undefined' && module.exports) {

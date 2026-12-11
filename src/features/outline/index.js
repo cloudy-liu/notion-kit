@@ -187,6 +187,7 @@
     }
     .nk-list {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
       padding: 2px 4px 12px 6px;
       scrollbar-width: thin;
@@ -364,14 +365,26 @@
     let searchOpen = false;
     let filterQuery = '';
     let collapsedIds = new Set();
-    let headings = []; // [{ id, level, text, el }]
+    let headings = []; // [{ id, level, text, el, orderIndex, ratio }]
     let activeHeadingId = null;
     let lastSignature = '';
     let hiddenNativeTocs = [];
     let currentScroller = null;
     let scanTimer = null;
+    let apiRefreshTimer = null;
     let scrollRaf = 0;
     let scrollSpyLockUntil = 0;
+    let fetchGen = 0;
+    let jumpToken = 0;
+    let apiState = {
+      pageId: null,
+      blocksById: null,
+      headings: [],
+      blockOrderMap: Object.create(null),
+      totalBlocks: 0,
+      fetching: false,
+      loaded: false,
+    };
 
     // Shadow DOM host
     const host = document.createElement('div');
@@ -524,6 +537,196 @@
       return result;
     }
 
+    function detectCurrentPageId() {
+      const fromUrl = parser.extractPageIdFromUrl(window.location.href);
+      if (fromUrl) return fromUrl;
+      const pageContent = dom.findPageContent();
+      if (pageContent) {
+        const ancestor = pageContent.closest('[data-block-id]');
+        if (ancestor) {
+          const fromDom = parser.formatNotionUuid(ancestor.getAttribute('data-block-id'));
+          if (fromDom) return fromDom;
+        }
+      }
+      return null;
+    }
+
+    function findBlockElInPage(blockId) {
+      if (!blockId) return null;
+      const pageContent = dom.findPageContent();
+      if (!pageContent) return null;
+      const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(blockId) : blockId.replace(/"/g, '\\"');
+      const el = pageContent.querySelector(`[data-block-id="${safeId}"]`);
+      if (el && !dom.isInsideOverlay(el) && el.getClientRects().length > 0) {
+        return el;
+      }
+      return null;
+    }
+
+    async function postNotionApi(endpoint, body) {
+      const res = await fetch(`${window.location.origin}/api/v3/${endpoint}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) return null;
+      try {
+        return await res.json();
+      } catch {
+        return null;
+      }
+    }
+
+    function mergeBlockMap(targetMap, incomingMap) {
+      if (!incomingMap || typeof incomingMap !== 'object') return;
+      for (const [id, entry] of Object.entries(incomingMap)) {
+        if (entry) targetMap[id] = entry;
+      }
+    }
+
+    async function fetchFullPageHeadings(pageId, { force = false } = {}) {
+      if (!pageId) return;
+      if (!force && apiState.pageId === pageId && (apiState.fetching || apiState.loaded)) {
+        return;
+      }
+
+      const myGen = ++fetchGen;
+      if (apiState.pageId !== pageId) {
+        apiState = {
+          pageId,
+          blocksById: null,
+          headings: [],
+          blockOrderMap: Object.create(null),
+          totalBlocks: 0,
+          fetching: true,
+          loaded: false,
+        };
+      } else {
+        apiState.fetching = true;
+      }
+
+      const blocksById = Object.create(null);
+
+      try {
+        // Step 1: Load paginated chunks via loadCachedPageChunkV2 (fallback: loadPageChunk)
+        let endpoint = 'loadCachedPageChunkV2';
+        let cursor = { stack: [] };
+        const MAX_CHUNKS = 15;
+
+        for (let chunkNumber = 0; chunkNumber < MAX_CHUNKS; chunkNumber++) {
+          if (myGen !== fetchGen) return;
+
+          const payload =
+            endpoint === 'loadCachedPageChunkV2'
+              ? { page: { id: pageId }, limit: 100, cursor, chunkNumber, verticalColumns: false }
+              : { pageId, limit: 100, cursor, chunkNumber, verticalColumns: false };
+
+          let data = await postNotionApi(endpoint, payload);
+          if ((!data || !data.recordMap || !data.recordMap.block) && chunkNumber === 0 && endpoint === 'loadCachedPageChunkV2') {
+            endpoint = 'loadPageChunk';
+            data = await postNotionApi(endpoint, {
+              pageId,
+              limit: 100,
+              cursor: { stack: [] },
+              chunkNumber: 0,
+              verticalColumns: false,
+            });
+          }
+
+          if (!data || !data.recordMap || !data.recordMap.block) {
+            break;
+          }
+
+          mergeBlockMap(blocksById, data.recordMap.block);
+
+          const nextStack = data.cursor && Array.isArray(data.cursor.stack) ? data.cursor.stack : [];
+          if (nextStack.length === 0) {
+            break;
+          }
+          cursor = data.cursor;
+        }
+
+        if (myGen !== fetchGen) return;
+
+        // Step 2: Hydrate any remaining child block IDs not yet returned by chunk pagination
+        const rootBlock = parser.unwrapNotionBlock(blocksById[pageId]);
+        if (rootBlock) {
+          const missingIds = [];
+          const queued = new Set();
+          const inspectQueue = [pageId];
+          while (inspectQueue.length > 0 && missingIds.length < 400) {
+            const curId = inspectQueue.shift();
+            const blk = parser.unwrapNotionBlock(blocksById[curId]);
+            if (!blk || !Array.isArray(blk.content)) continue;
+            const isRoot = curId === pageId;
+            const recurse =
+              isRoot ||
+              blk.type === 'column_list' ||
+              blk.type === 'column' ||
+              blk.type === 'callout' ||
+              blk.type === 'quote' ||
+              blk.type === 'transclusion_container' ||
+              blk.type === 'synced_block';
+            if (!recurse) continue;
+            for (const cid of blk.content) {
+              if (!cid || queued.has(cid)) continue;
+              queued.add(cid);
+              if (blocksById[cid]) {
+                inspectQueue.push(cid);
+              } else {
+                missingIds.push(cid);
+              }
+            }
+          }
+
+          for (let i = 0; i < missingIds.length; i += 100) {
+            if (myGen !== fetchGen) return;
+            const batch = missingIds.slice(i, i + 100);
+            const recData = await postNotionApi('getRecordValues', {
+              requests: batch.map((id) => ({ table: 'block', id })),
+            });
+            if (recData && Array.isArray(recData.results)) {
+              for (let j = 0; j < batch.length; j++) {
+                const entry = recData.results[j];
+                if (entry && entry.value) {
+                  blocksById[batch[j]] = entry;
+                }
+              }
+            }
+          }
+        }
+
+        if (myGen !== fetchGen) return;
+
+        const extracted = parser.extractHeadingsFromRecordMap(blocksById, pageId, config.maxLevel);
+        apiState = {
+          pageId,
+          blocksById,
+          headings: extracted.headings,
+          blockOrderMap: extracted.blockOrderMap,
+          totalBlocks: extracted.totalBlocks,
+          fetching: false,
+          loaded: Object.keys(blocksById).length > 0,
+        };
+        refresh(false);
+      } catch {
+        if (myGen === fetchGen) {
+          apiState.fetching = false;
+        }
+      }
+    }
+
+    function scheduleApiResync(delay = 2500) {
+      if (apiRefreshTimer) clearTimeout(apiRefreshTimer);
+      apiRefreshTimer = setTimeout(() => {
+        apiRefreshTimer = null;
+        if (!config.enabled) return;
+        const pid = detectCurrentPageId();
+        if (pid) fetchFullPageHeadings(pid, { force: true });
+      }, delay);
+    }
+
     function restoreNativeToc() {
       for (const el of hiddenNativeTocs) {
         if (el && el.dataset) {
@@ -644,28 +847,103 @@
       }
     }
 
-    function scrollToHeading(id) {
-      const target = headings.find((h) => h.id === id);
-      if (!target || !target.el || !document.body.contains(target.el)) return;
-
-      const scroller = dom.findNotionScroller();
+    function flashAndScrollToEl(el, scroller, id) {
       if (scroller) {
         const scrollerRect = scroller.getBoundingClientRect();
-        const elRect = target.el.getBoundingClientRect();
+        const elRect = el.getBoundingClientRect();
         const nextTop = scroller.scrollTop + (elRect.top - scrollerRect.top) - 24;
         scroller.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
       } else {
-        target.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
 
-      // Brief soft visual pulse on the jumped heading
-      target.el.classList.remove('nk-heading-flash');
-      void target.el.offsetWidth;
-      target.el.classList.add('nk-heading-flash');
-      setTimeout(() => target.el.classList.remove('nk-heading-flash'), 1200);
+      el.classList.remove('nk-heading-flash');
+      void el.offsetWidth;
+      el.classList.add('nk-heading-flash');
+      setTimeout(() => el.classList.remove('nk-heading-flash'), 1200);
 
       scrollSpyLockUntil = Date.now() + 750;
       setActiveHeading(id, false);
+    }
+
+    function getMountedOrderRange() {
+      const pageContent = dom.findPageContent();
+      const orderMap = apiState.blockOrderMap;
+      if (!pageContent || !orderMap) return null;
+
+      let minOrder = Infinity;
+      let maxOrder = -Infinity;
+      const nodes = pageContent.querySelectorAll('[data-block-id]');
+      for (const node of nodes) {
+        const bid = node.getAttribute('data-block-id');
+        if (bid && Object.prototype.hasOwnProperty.call(orderMap, bid)) {
+          const ord = orderMap[bid];
+          if (ord < minOrder) minOrder = ord;
+          if (ord > maxOrder) maxOrder = ord;
+        }
+      }
+      if (!Number.isFinite(minOrder)) return null;
+      return { minOrder, maxOrder };
+    }
+
+    function scrollToHeading(id) {
+      const target = headings.find((h) => h.id === id);
+      if (!target) return;
+
+      const myJump = ++jumpToken;
+      const scroller = dom.findNotionScroller();
+      const liveEl =
+        (target.el && document.body.contains(target.el) && target.el.getClientRects().length > 0
+          ? target.el
+          : null) || findBlockElInPage(id);
+
+      if (liveEl) {
+        flashAndScrollToEl(liveEl, scroller, id);
+        return;
+      }
+
+      // Target heading is currently virtualized off-screen by Notion:
+      // jump proportionally to trigger chunk hydration and converge onto exact block.
+      if (!scroller) return;
+
+      scrollSpyLockUntil = Date.now() + 2000;
+      setActiveHeading(id, false);
+
+      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      const ratio = Number.isFinite(target.ratio) ? target.ratio : 0.5;
+      scroller.scrollTop = Math.round(maxScroll * ratio);
+
+      let attempts = 0;
+      const MAX_ATTEMPTS = 12;
+
+      function tryConverge() {
+        if (myJump !== jumpToken) return;
+        const foundEl = findBlockElInPage(id);
+        if (foundEl) {
+          target.el = foundEl;
+          flashAndScrollToEl(foundEl, scroller, id);
+          return;
+        }
+
+        attempts++;
+        if (attempts >= MAX_ATTEMPTS) {
+          return;
+        }
+
+        const range = getMountedOrderRange();
+        const curMaxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        if (range && Number.isFinite(target.orderIndex)) {
+          const stepPx = Math.max(scroller.clientHeight * 0.85, 420);
+          if (target.orderIndex > range.maxOrder) {
+            scroller.scrollTop = Math.min(curMaxScroll, scroller.scrollTop + stepPx);
+          } else if (target.orderIndex < range.minOrder) {
+            scroller.scrollTop = Math.max(0, scroller.scrollTop - stepPx);
+          }
+        }
+        setTimeout(tryConverge, 110);
+      }
+
+      setTimeout(tryConverge, 110);
     }
 
     function renderTree() {
@@ -758,12 +1036,27 @@
     function updateScrollSpy() {
       if (!config.enabled || headings.length === 0) return;
       if (Date.now() < scrollSpyLockUntil) return;
+
+      const mountedRange = getMountedOrderRange();
+      const firstMountedOrder = mountedRange ? mountedRange.minOrder : null;
       const positions = [];
+
       for (const h of headings) {
-        if (h.el && document.body.contains(h.el)) {
-          positions.push({ id: h.id, top: h.el.getBoundingClientRect().top });
+        let el = h.el && document.body.contains(h.el) && h.el.getClientRects().length > 0 ? h.el : null;
+        if (!el && h.id) {
+          el = findBlockElInPage(h.id);
+          if (el) h.el = el;
+        }
+        if (el) {
+          positions.push({ id: h.id, top: el.getBoundingClientRect().top });
+        } else if (Number.isFinite(firstMountedOrder) && Number.isFinite(h.orderIndex)) {
+          positions.push({
+            id: h.id,
+            top: h.orderIndex < firstMountedOrder ? -100000 : 100000,
+          });
         }
       }
+
       const scroller = currentScroller || dom.findNotionScroller();
       const atBottom = Boolean(
         scroller &&
@@ -802,13 +1095,26 @@
         return;
       }
       bindScroller();
-      const nextHeadings = scanHeadings();
+
+      const pageId = detectCurrentPageId();
+      if (pageId && pageId !== apiState.pageId && !apiState.fetching) {
+        fetchFullPageHeadings(pageId);
+      }
+
+      const domHeadings = scanHeadings();
+      const useApiHeadings = apiState.pageId && apiState.pageId === pageId ? apiState.headings : [];
+      const nextHeadings = parser.mergeOutlineHeadings(useApiHeadings, domHeadings);
       const sig = nextHeadings.map((h) => `${h.id}:${h.level}:${h.text}`).join('|');
 
       if (forceRender || sig !== lastSignature) {
         lastSignature = sig;
         headings = nextHeadings;
         renderTree();
+      } else {
+        // Keep live DOM element references fresh even when titles haven't changed (e.g., scrolling)
+        for (let i = 0; i < headings.length && i < nextHeadings.length; i++) {
+          headings[i].el = nextHeadings[i].el;
+        }
       }
       updateLayout();
       updateScrollSpy();
@@ -911,15 +1217,32 @@
       searchInput.value = '';
       activeHeadingId = null;
       lastSignature = '';
-      scheduleRefresh(260);
+      jumpToken++;
+      apiState = {
+        pageId: null,
+        blocksById: null,
+        headings: [],
+        blockOrderMap: Object.create(null),
+        totalBlocks: 0,
+        fetching: false,
+        loaded: false,
+      };
+      scheduleRefresh(220);
     });
 
     // Watch Notion DOM updates for live heading edits and SPA content hydration
     const domObserver = new MutationObserver((mutations) => {
       if (!config.enabled) return;
+      let sawStructuralEdit = false;
       for (const m of mutations) {
         if (m.target && dom.isOwnUiNode(m.target)) continue;
+        if (m.type === 'characterData') {
+          sawStructuralEdit = true;
+        }
         scheduleRefresh(220);
+        if (sawStructuralEdit) {
+          scheduleApiResync(2500);
+        }
         return;
       }
     });
@@ -941,6 +1264,16 @@
         config = settingsLib.normalizeOutlineSettings(nextOutlineConfig);
         if (config.defaultOpen !== prevDefaultOpen && !manualOverride) {
           isOpen = config.defaultOpen;
+        }
+        if (config.maxLevel !== prevMaxLevel && apiState.blocksById && apiState.pageId) {
+          const extracted = parser.extractHeadingsFromRecordMap(
+            apiState.blocksById,
+            apiState.pageId,
+            config.maxLevel
+          );
+          apiState.headings = extracted.headings;
+          apiState.blockOrderMap = extracted.blockOrderMap;
+          apiState.totalBlocks = extracted.totalBlocks;
         }
         refresh(config.maxLevel !== prevMaxLevel);
       },
