@@ -5,11 +5,13 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const settingsLib = require('../src/core/settings.js');
 const parser = require('../src/features/outline/heading-parser.js');
+const imageViewer = require('../src/features/image-viewer/index.js');
 
 test('normalizeSettings provides clean defaults and migrates legacy flat drawio keys', () => {
   const defaults = settingsLib.normalizeSettings();
   assert.equal(defaults.drawio.enabled, true);
   assert.equal(defaults.drawio.ui, 'kennedy');
+  assert.equal(defaults.imageViewer.enabled, true);
   assert.equal(defaults.outline.enabled, true);
   assert.equal(defaults.outline.width, 240);
   assert.equal(defaults.pageWidth.enabled, true);
@@ -32,10 +34,12 @@ test('normalizeSettings provides clean defaults and migrates legacy flat drawio 
 
   // Clamping out-of-range values
   const clamped = settingsLib.normalizeSettings({
+    imageViewer: { enabled: false },
     pageWidth: { enabled: true, width: 5000 },
     outline: { enabled: true, width: 99, maxLevel: 9 },
     typography: { bodyFont: 'invalid', codeFont: 'hack', codeSize: 99 },
   });
+  assert.equal(clamped.imageViewer.enabled, false);
   assert.equal(clamped.pageWidth.width, 1800);
   assert.equal(clamped.outline.width, 180);
   assert.equal(clamped.outline.maxLevel, 3);
@@ -290,4 +294,65 @@ test('mergeOutlineHeadings preserves off-screen API headings while reflecting li
       ['h3', '底部虚拟化章节', false],
     ]
   );
+});
+
+test('imageViewer computeFitScale fits large images inside padded viewport and caps small images at 1.0', () => {
+  // Large 2400x1600 diagram in 1600x960 viewport (padX=64, padY=128 -> avail 1536x832)
+  const largeFit = imageViewer.computeFitScale(2400, 1600, 1600, 960);
+  assert.ok(Math.abs(largeFit - 832 / 1600) < 1e-6);
+
+  // Small 400x300 raster image should not upscale past 100%
+  const smallFit = imageViewer.computeFitScale(400, 300, 1600, 960);
+  assert.equal(smallFit, 1);
+
+  // Vector SVG with maxFit=1.6 scales up crisply so diagrams open larger than page width
+  const svgFit = imageViewer.computeFitScale(700, 300, 1600, 960, 112, 148, 1.6);
+  assert.equal(svgFit, 1.6);
+
+  // Huge panoramic image clamps down cleanly to >= 0.25
+  const ultraWideFit = imageViewer.computeFitScale(20000, 1000, 1200, 800);
+  assert.equal(ultraWideFit, 0.25);
+});
+
+test('imageViewer computeZoomAroundPoint keeps cursor anchor point stationary and clamps scale', () => {
+  // Image centered at (800, 480) with scale=1, tx=0, ty=0.
+  // Zoom to 2x around cursor at (900, 530) -> dx=+100, dy=+50 -> next tx = 100 - 100*2 = -100, ty = 50 - 50*2 = -50
+  const zoomed = imageViewer.computeZoomAroundPoint({
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    nextScale: 2,
+    cursorX: 900,
+    cursorY: 530,
+    centerX: 800,
+    centerY: 480,
+  });
+  assert.equal(zoomed.scale, 2);
+  assert.equal(zoomed.tx, -100);
+  assert.equal(zoomed.ty, -50);
+
+  // Verify upper clamp at 5x and lower clamp at 0.25x
+  const clampedMax = imageViewer.computeZoomAroundPoint({
+    scale: 2,
+    tx: -100,
+    ty: -50,
+    nextScale: 20,
+    cursorX: 800,
+    cursorY: 480,
+    centerX: 800,
+    centerY: 480,
+  });
+  assert.equal(clampedMax.scale, 5);
+
+  const clampedMin = imageViewer.computeZoomAroundPoint({
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    nextScale: 0.01,
+    cursorX: 800,
+    cursorY: 480,
+    centerX: 800,
+    centerY: 480,
+  });
+  assert.equal(clampedMin.scale, 0.25);
 });

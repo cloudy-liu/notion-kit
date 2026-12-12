@@ -24,6 +24,7 @@
   // Core toggles
   const outlineEnabled = document.getElementById('outlineEnabled');
   const outlineHideNative = document.getElementById('outlineHideNative');
+  const imageViewerEnabled = document.getElementById('imageViewerEnabled');
   const drawioEnabled = document.getElementById('drawioEnabled');
   const rowHideNative = document.getElementById('rowHideNative');
   const rowOutlineLevel = document.getElementById('rowOutlineLevel');
@@ -164,6 +165,7 @@
     // Core toggles
     outlineEnabled.checked = cfg.outline.enabled;
     outlineHideNative.checked = cfg.outline.hideNativeToc;
+    imageViewerEnabled.checked = cfg.imageViewer.enabled;
     drawioEnabled.checked = cfg.drawio.enabled;
 
     for (const row of [rowHideNative, rowOutlineLevel, rowOutlineWidth]) {
@@ -320,6 +322,13 @@
     persist({
       ...current,
       outline: { ...current.outline, hideNativeToc: outlineHideNative.checked },
+    });
+  });
+
+  imageViewerEnabled.addEventListener('change', () => {
+    persist({
+      ...current,
+      imageViewer: { ...current.imageViewer, enabled: imageViewerEnabled.checked },
     });
   });
 

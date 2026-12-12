@@ -44,6 +44,9 @@
       enabled: true,
       width: 960, // px, clamped 680..1800
     }),
+    imageViewer: Object.freeze({
+      enabled: true,
+    }),
     typography: Object.freeze({
       bodyFont: 'notion', // 'notion' (default: untouched) | 'github' | 'noto' | 'yahei'
       codeFont: 'notion', // 'notion' (default: untouched) | 'github' | 'cascadia-mono' | 'cascadia-code' | 'source-code-pro' | 'hack' | 'consolas'
@@ -107,6 +110,14 @@
     };
   }
 
+  function normalizeImageViewerSettings(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    return {
+      enabled:
+        typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_SETTINGS.imageViewer.enabled,
+    };
+  }
+
   function normalizeTypographySettings(raw) {
     const src = raw && typeof raw === 'object' ? raw : {};
     const rawSize = Number(src.codeSize);
@@ -131,6 +142,7 @@
       drawio: normalizeDrawioSettings(input.drawio, input),
       outline: normalizeOutlineSettings(input.outline),
       pageWidth: normalizePageWidthSettings(input.pageWidth),
+      imageViewer: normalizeImageViewerSettings(input.imageViewer),
       typography: normalizeTypographySettings(input.typography),
     };
   }
@@ -183,6 +195,7 @@
     normalizeDrawioSettings,
     normalizeOutlineSettings,
     normalizePageWidthSettings,
+    normalizeImageViewerSettings,
     normalizeTypographySettings,
     loadSettings,
     saveSettings,

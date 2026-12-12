@@ -14,18 +14,23 @@
 
   const DOUBLE_CLICK_WINDOW_MS = 340;
 
-  function createDrawioFeature(initialConfig) {
+  function createDrawioFeature(initialConfig, { isImageViewerEnabled } = {}) {
     const editable = dom.isEditableNotionHost(window.location.hostname);
     let config = svgUtils.normalizeDrawioConfig(initialConfig);
     let lastActiveEditable = null;
     let pendingSingleClick = null;
     let replayingClick = false;
+    let openingEditor = false;
     let hoverRaf = 0;
-    const knownDrawioBlocks = new Map(); // blockId -> { filename, spaceId, source }
+    const knownDrawioBlocks = new Map(); // blockId -> { filename, spaceId, rawSource, prefetchedSvg }
     const probedBlockIds = new Set();
 
     function isActive() {
       return editable && config.enabled;
+    }
+
+    function viewerHandlesDblClick() {
+      return typeof isImageViewerEnabled === 'function' && Boolean(isImageViewerEnabled());
     }
 
     function isDrawioImg(el) {
@@ -52,6 +57,27 @@
       return /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|heic)$/i.test(fname);
     }
 
+    async function probeDrawioImage(img) {
+      if (!isActive() || !img) return { isDrawio: false };
+      const targetImg = dom.isInsideOverlay(img) ? resolveUnderlyingPageImage(img) || img : img;
+      const blockId = notionApi.findBlockIdFromDom(targetImg);
+      if (blockId && knownDrawioBlocks.has(blockId)) {
+        return { isDrawio: true, blockId, ...knownDrawioBlocks.get(blockId) };
+      }
+
+      const result = await notionApi.probeImageAsDrawio(targetImg);
+      if (result && result.isDrawio && blockId) {
+        knownDrawioBlocks.set(blockId, {
+          filename: result.filename || 'diagram.drawio.svg',
+          spaceId: result.spaceId || '',
+          userId: result.userId || '',
+          rawSource: result.rawSource || '',
+          prefetchedSvg: result.prefetchedSvg || '',
+        });
+      }
+      return result || { isDrawio: false };
+    }
+
     async function probeOpaqueImageBlock(img) {
       if (!img || dom.isInsideOverlay(img)) return;
       const src = img.getAttribute('src') || img.src || '';
@@ -63,28 +89,7 @@
       probedBlockIds.add(blockId);
 
       try {
-        const spaceHint = notionApi.extractSpaceIdFromUrl(src);
-        const blk = await notionApi.fetchBlockRecord(blockId, spaceHint);
-        if (!blk || blk.type !== 'image') return;
-
-        const srcStr =
-          (blk.properties && blk.properties.source && blk.properties.source[0] && blk.properties.source[0][0]) || '';
-        const titleStr =
-          (blk.properties && blk.properties.title && blk.properties.title[0] && blk.properties.title[0][0]) || '';
-        const dispStr = (blk.format && blk.format.display_source) || '';
-        const candidate = [srcStr, titleStr, dispStr].find((s) =>
-          svgUtils.isDrawioSvgFilename(svgUtils.extractFilenameFromUrl(s)) || svgUtils.isDrawioSvgFilename(s)
-        );
-        if (candidate) {
-          const fname = svgUtils.isDrawioSvgFilename(candidate)
-            ? candidate
-            : svgUtils.extractFilenameFromUrl(candidate);
-          knownDrawioBlocks.set(blockId, {
-            filename: fname || 'diagram.drawio.svg',
-            spaceId: blk.space_id || spaceHint || '',
-            source: srcStr,
-          });
-        }
+        await probeDrawioImage(img);
       } catch {
         // Ignore network errors during passive probe
       }
@@ -275,7 +280,7 @@
                 flex-shrink: 0;
               }
             </style>
-            <button type="button" class="nk-pill" title="双击图表或点击编辑（完整版 Draw.io）">
+            <button type="button" class="nk-pill" title="在完整版 Draw.io 中编辑">
               <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.4 2.4a1.4 1.4 0 0 1 2 2L5.6 12.2l-2.8.8.8-2.8 7.8-7.8Z"/></svg>
               <span>编辑</span>
             </button>
@@ -363,8 +368,8 @@
       return { show, scheduleHide, hide };
     })();
 
-    async function openEditorForImage(rawImg) {
-      if (!isActive() || modal.isOpen()) return;
+    async function openEditorForImage(rawImg, preResolved) {
+      if (!isActive() || modal.isOpen() || openingEditor) return;
       const fromOverlay = dom.isInsideOverlay(rawImg);
       const img = fromOverlay ? resolveUnderlyingPageImage(rawImg) : rawImg;
       if (!img) return;
@@ -372,12 +377,15 @@
       const rawMeta = notionApi.parseNotionImageMeta(img);
       if (!rawMeta) return;
       const cached = rawMeta.blockId ? knownDrawioBlocks.get(rawMeta.blockId) : null;
+      const hint = preResolved || cached || {};
       const meta = {
         ...rawMeta,
         filename: svgUtils.isDrawioSvgFilename(rawMeta.filename)
           ? rawMeta.filename
-          : (cached && cached.filename) || rawMeta.filename,
-        spaceId: rawMeta.spaceId || (cached && cached.spaceId) || '',
+          : hint.filename || rawMeta.filename,
+        spaceId: rawMeta.spaceId || hint.spaceId || '',
+        userId: rawMeta.userId || hint.userId || '',
+        rawSource: hint.rawSource || '',
       };
       if (!svgUtils.isDrawioSvgFilename(meta.filename)) return;
 
@@ -385,18 +393,31 @@
         dismissNotionOverlay();
       }
 
+      openingEditor = true;
       hoverPill.hide();
       const prevCursor = img.style.cursor;
       img.style.cursor = 'wait';
 
       let resolved;
       try {
-        resolved = await notionApi.resolveAndFetchDiagram(meta);
+        if (hint.prefetchedSvg && meta.spaceId) {
+          resolved = {
+            svgSource: hint.prefetchedSvg,
+            blockId: meta.blockId,
+            spaceId: meta.spaceId,
+            userId: meta.userId,
+            filename: meta.filename,
+          };
+        } else {
+          resolved = await notionApi.resolveAndFetchDiagram(meta);
+        }
       } catch (err) {
+        openingEditor = false;
         img.style.cursor = prevCursor;
         alert(`无法读取该图表源文件：${err && err.message ? err.message : String(err)}`);
         return;
       }
+      openingEditor = false;
       img.style.cursor = prevCursor;
 
       modal.open({
@@ -579,11 +600,11 @@
 
     window.addEventListener('scroll', () => hoverPill.hide(), true);
 
-    // Single-click vs double-click disambiguator
+    // Single-click vs double-click disambiguator (active only when Enhanced Image Lightbox is OFF)
     document.addEventListener(
       'click',
       (evt) => {
-        if (!isActive() || modal.isOpen() || replayingClick) return;
+        if (!isActive() || modal.isOpen() || replayingClick || viewerHandlesDblClick()) return;
         if (evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey || evt.altKey) {
           return;
         }
@@ -632,11 +653,19 @@
       true
     );
 
-    // Native dblclick fallback (also handles double-clicking inside Notion Lightbox)
+    // Native dblclick fallback (active only when Enhanced Image Lightbox is OFF)
     document.addEventListener(
       'dblclick',
       (evt) => {
-        if (!isActive() || modal.isOpen()) return;
+        if (!isActive() || viewerHandlesDblClick()) return;
+        if (modal.isOpen() || openingEditor) {
+          if (!dom.isOwnUiNode(evt.target)) {
+            evt.preventDefault();
+            evt.stopPropagation();
+            evt.stopImmediatePropagation();
+          }
+          return;
+        }
         const img = findDrawioImageAtPoint(evt.clientX, evt.clientY, evt.target, {
           allowOverlay: true,
         });
@@ -672,6 +701,9 @@
           clearPendingSingleClick();
         }
       },
+      probeDrawioImage,
+      openEditorForImage,
+      isModalOpen: () => modal.isOpen(),
       getStatus() {
         const count = Array.from(document.querySelectorAll('img')).filter(
           (img) => !dom.isInsideOverlay(img) && isDrawioImg(img)

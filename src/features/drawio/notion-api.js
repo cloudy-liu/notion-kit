@@ -33,8 +33,37 @@
     return null;
   }
 
+  function detectSpaceIdFromPage() {
+    if (typeof document !== 'undefined') {
+      for (const img of document.querySelectorAll('img[src]')) {
+        const src = img.getAttribute('src') || '';
+        const qm = src.match(/[?&]spaceId=([0-9a-f-]{36})/i);
+        if (qm) return qm[1].toLowerCase();
+        const fromPath = extractSpaceIdFromUrl(src);
+        if (fromPath) return fromPath;
+      }
+    }
+    try {
+      if (typeof localStorage !== 'undefined') {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i) || '';
+          if (/space[-_]?id/i.test(k)) {
+            const v = localStorage.getItem(k) || '';
+            const m = v.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+            if (m) return m[1].toLowerCase();
+          }
+        }
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+    return '';
+  }
+
   function extractSpaceIdFromUrl(rawSrc) {
     if (!rawSrc || typeof rawSrc !== 'string') return '';
+    const qm = rawSrc.match(/[?&]spaceId=([0-9a-f-]{36})/i);
+    if (qm) return qm[1].toLowerCase();
     let decoded = rawSrc;
     for (let i = 0; i < 2; i++) {
       try {
@@ -47,7 +76,6 @@
     }
     // Matches Notion S3 / img.notionusercontent.com / file.notion.so paths:
     // .../prod-files-secure/<spaceId>/<fileId>/<filename>
-    // .../secure.notion-static.com/<fileId>/<filename>
     // .../f/f/<spaceId>/<fileId>/<filename>
     const s3Match = decoded.match(
       /(?:prod-files-secure(?:\.s3\.[^/]+)?|\/f\/[a-z])\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\//i
@@ -176,6 +204,10 @@
     return typeof text === 'string' && /<svg\b|<mxfile\b/i.test(text);
   }
 
+  function looksLikeDrawioSvg(text) {
+    return typeof text === 'string' && /<svg\b/i.test(text) && (/\bmxfile\b/i.test(text) || /\bmxGraphModel\b/i.test(text));
+  }
+
   async function fetchTextSafe(url, credentials) {
     const res = await fetch(url, { method: 'GET', credentials });
     if (!res.ok) {
@@ -189,14 +221,107 @@
   }
 
   /**
+   * 4-layer Draw.io diagram detector for any Notion image element:
+   * 1) URL / alt / title .drawio.svg match
+   * 2) Block record properties.source / title / display_source match
+   * 3) Signed file URL filename match (catches opaque attachment:<uuid> file_upload blocks)
+   * 4) Raw SVG <mxfile> content inspection (catches any CDN URL regardless of naming)
+   */
+  async function probeImageAsDrawio(img) {
+    const meta = parseNotionImageMeta(img);
+    if (!meta) return { isDrawio: false };
+
+    if (svgUtils.isDrawioSvgFilename(meta.filename)) {
+      return { isDrawio: true, ...meta };
+    }
+
+    const alt = (img.getAttribute('alt') || '').trim();
+    const title = (img.getAttribute('title') || '').trim();
+    if (svgUtils.isDrawioSvgFilename(alt) || svgUtils.isDrawioSvgFilename(title)) {
+      return { isDrawio: true, ...meta, filename: svgUtils.isDrawioSvgFilename(alt) ? alt : title };
+    }
+
+    // Skip obvious raster photos immediately
+    if (/\.(?:png|jpe?g|gif|webp|avif|bmp|ico|heic)$/i.test(meta.filename)) {
+      return { isDrawio: false };
+    }
+
+    let spaceId = meta.spaceId || detectSpaceIdFromPage();
+    let userId = meta.userId || '';
+    let rawSource = '';
+
+    if (meta.blockId) {
+      const blk = await fetchBlockRecord(meta.blockId, spaceId);
+      if (blk && blk.type === 'image') {
+        if (!spaceId && blk.space_id) spaceId = blk.space_id;
+        if (!userId && blk.last_edited_by_id) userId = blk.last_edited_by_id;
+        rawSource =
+          (blk.properties && blk.properties.source && blk.properties.source[0] && blk.properties.source[0][0]) || '';
+        const titleStr =
+          (blk.properties && blk.properties.title && blk.properties.title[0] && blk.properties.title[0][0]) || '';
+        const dispStr = (blk.format && blk.format.display_source) || '';
+
+        for (const cand of [rawSource, titleStr, dispStr]) {
+          const extracted = svgUtils.isDrawioSvgFilename(cand) ? cand : svgUtils.extractFilenameFromUrl(cand);
+          if (svgUtils.isDrawioSvgFilename(extracted)) {
+            return { isDrawio: true, ...meta, spaceId, userId, filename: extracted, rawSource };
+          }
+        }
+
+        // Layer 3: Check signed file URL filename (Public API file_upload preserves .drawio.svg in S3 key)
+        if (rawSource && spaceId) {
+          try {
+            const signed = await postNotionJson('getSignedFileUrls', {
+              urls: [{ url: rawSource, permissionRecord: { table: 'block', id: meta.blockId, spaceId } }],
+            });
+            const signedUrl = signed && Array.isArray(signed.signedUrls) ? signed.signedUrls[0] : '';
+            if (signedUrl) {
+              const sFname = svgUtils.extractFilenameFromUrl(signedUrl);
+              if (svgUtils.isDrawioSvgFilename(sFname)) {
+                return { isDrawio: true, ...meta, spaceId, userId, filename: sFname, rawSource };
+              }
+            }
+          } catch {
+            // Fall through to content inspection
+          }
+        }
+      }
+    }
+
+    // Layer 4: If .svg or extensionless, inspect actual bytes for <mxfile> / <mxGraphModel>
+    if (!meta.filename || /\.svg$/i.test(meta.filename) || !/\.[a-z0-9]{2,5}$/i.test(meta.filename)) {
+      try {
+        const resolved = await resolveAndFetchDiagram({ ...meta, spaceId, userId });
+        if (resolved && looksLikeDrawioSvg(resolved.svgSource)) {
+          const fname = svgUtils.isDrawioSvgFilename(resolved.filename)
+            ? resolved.filename
+            : `${(resolved.filename || 'diagram').replace(/\.svg$/i, '')}.drawio.svg`;
+          return {
+            isDrawio: true,
+            ...meta,
+            spaceId: resolved.spaceId || spaceId,
+            userId: resolved.userId || userId,
+            filename: fname,
+            prefetchedSvg: resolved.svgSource,
+          };
+        }
+      } catch {
+        // Not an SVG / unreadable
+      }
+    }
+
+    return { isDrawio: false };
+  }
+
+  /**
    * Resolve full block metadata (spaceId/userId/source) and fetch the unmodified raw SVG
    * (preserving embedded <mxfile> even when Notion renders via img.notionusercontent.com /size/ CDN).
    */
   async function resolveAndFetchDiagram(meta) {
-    let spaceId = meta.spaceId || '';
+    let spaceId = meta.spaceId || detectSpaceIdFromPage();
     let userId = meta.userId || '';
     let filename = meta.filename || 'diagram.drawio.svg';
-    let rawSource = '';
+    let rawSource = meta.rawSource || '';
 
     const parsedUrl = new URL(meta.url, window.location.origin);
     const isSameOrigin = parsedUrl.origin === window.location.origin;
@@ -443,9 +568,11 @@
   const api = {
     isEditableNotionHost,
     findBlockIdFromDom,
+    detectSpaceIdFromPage,
     extractSpaceIdFromUrl,
     parseNotionImageMeta,
     fetchBlockRecord,
+    probeImageAsDrawio,
     fetchSvgSource,
     resolveAndFetchDiagram,
     buildImageFormatArgs,

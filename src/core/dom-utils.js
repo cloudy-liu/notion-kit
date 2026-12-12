@@ -5,7 +5,7 @@
   'use strict';
 
   const OWN_UI_SELECTOR =
-    '#notion-kit-drawio-modal, #notion-kit-drawio-pill, #notion-kit-outline-root';
+    '#notion-kit-drawio-modal, #notion-kit-drawio-pill, #notion-kit-outline-root, #notion-kit-image-lightbox';
 
   function isEditableNotionHost(hostname) {
     if (!hostname) return false;
