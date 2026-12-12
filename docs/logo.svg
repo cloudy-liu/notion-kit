@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 100 100" role="img" aria-label="NotionKit Logo">
+  <polygon points="10,14 68,8 91,19 91,86 24,92 10,76" fill="#FFFFFF" />
+  <polygon points="10,14 24,24 24,92 10,76" fill="#2383E2" />
+  <path d="M10,14 L68,8 L91,19 L91,86 L24,92 L10,76 Z" fill="none" stroke="#2383E2" stroke-width="5.6" stroke-linejoin="round" stroke-linecap="round" />
+  <path d="M10,14 L24,24 L91,19 M24,24 L24,92" fill="none" stroke="#2383E2" stroke-width="5.2" stroke-linejoin="round" stroke-linecap="round" />
+  <path d="M35.5,38.8 L48.2,37.8 L67.6,64.2 L67.6,41.6 L62.6,42.0 L62.6,36.8 L79.8,35.5 L79.8,40.7 L75.2,41.1 L75.2,74.8 L66.8,75.5 L46.2,47.5 L46.2,72.2 L51.4,71.7 L51.4,76.8 L35.5,78.1 L35.5,73.0 L40.0,72.6 L40.0,43.9 L35.5,44.2 Z" fill="#2383E2" />
+</svg>
