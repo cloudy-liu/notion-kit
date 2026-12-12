@@ -132,6 +132,46 @@
     return cur && typeof cur === 'object' && cur.id ? cur : null;
   }
 
+  async function fetchBlockRecord(blockId, spaceIdHint) {
+    if (!blockId) return null;
+    const pointer = spaceIdHint
+      ? { table: 'block', id: blockId, spaceId: spaceIdHint }
+      : { table: 'block', id: blockId };
+
+    if (spaceIdHint) {
+      try {
+        const resSpace = await postNotionJson('syncRecordValuesSpace', {
+          requests: [{ pointer, version: -1 }],
+        });
+        const entry = resSpace && resSpace.recordMap && resSpace.recordMap.block && resSpace.recordMap.block[blockId];
+        const blk = unwrapRecordValue(entry);
+        if (blk) return blk;
+      } catch {
+        // Fall through
+      }
+    }
+
+    try {
+      const resMain = await postNotionJson('syncRecordValuesMain', {
+        requests: [{ pointer, version: -1 }],
+      });
+      const entry = resMain && resMain.recordMap && resMain.recordMap.block && resMain.recordMap.block[blockId];
+      const blk = unwrapRecordValue(entry);
+      if (blk) return blk;
+    } catch {
+      // Fall through
+    }
+
+    try {
+      const rec = await postNotionJson('getRecordValues', {
+        requests: [{ table: 'block', id: blockId }],
+      });
+      return unwrapRecordValue(rec && rec.results && rec.results[0]);
+    } catch {
+      return null;
+    }
+  }
+
   function looksLikeSvg(text) {
     return typeof text === 'string' && /<svg\b|<mxfile\b/i.test(text);
   }
@@ -176,10 +216,7 @@
     // 2. Query Notion block record same-origin to recover exact spaceId, userId, and original source URI
     if (meta.blockId) {
       try {
-        const rec = await postNotionJson('getRecordValues', {
-          requests: [{ table: 'block', id: meta.blockId }],
-        });
-        const block = unwrapRecordValue(rec && rec.results && rec.results[0]);
+        const block = await fetchBlockRecord(meta.blockId, spaceId);
         if (block) {
           if (!spaceId && block.space_id) spaceId = block.space_id;
           if (!userId && block.last_edited_by_id) userId = block.last_edited_by_id;
@@ -408,6 +445,7 @@
     findBlockIdFromDom,
     extractSpaceIdFromUrl,
     parseNotionImageMeta,
+    fetchBlockRecord,
     fetchSvgSource,
     resolveAndFetchDiagram,
     buildImageFormatArgs,

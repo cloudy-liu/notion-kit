@@ -21,6 +21,8 @@
     let pendingSingleClick = null;
     let replayingClick = false;
     let hoverRaf = 0;
+    const knownDrawioBlocks = new Map(); // blockId -> { filename, spaceId, source }
+    const probedBlockIds = new Set();
 
     function isActive() {
       return editable && config.enabled;
@@ -30,13 +32,82 @@
       if (!el || el.tagName !== 'IMG') return false;
       const src = el.getAttribute('src') || el.src || '';
       if (!src || src.startsWith('data:')) return false;
-      return svgUtils.isDrawioSvgFilename(svgUtils.extractFilenameFromUrl(src));
+      if (svgUtils.isDrawioSvgFilename(svgUtils.extractFilenameFromUrl(src))) {
+        return true;
+      }
+      const alt = el.getAttribute('alt') || '';
+      const title = el.getAttribute('title') || '';
+      if (svgUtils.isDrawioSvgFilename(alt) || svgUtils.isDrawioSvgFilename(title)) {
+        return true;
+      }
+      const blockId = notionApi.findBlockIdFromDom(el);
+      if (blockId && knownDrawioBlocks.has(blockId)) {
+        return true;
+      }
+      return false;
+    }
+
+    function hasKnownRasterExt(url) {
+      const fname = svgUtils.extractFilenameFromUrl(url);
+      return /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|heic)$/i.test(fname);
+    }
+
+    async function probeOpaqueImageBlock(img) {
+      if (!img || dom.isInsideOverlay(img)) return;
+      const src = img.getAttribute('src') || img.src || '';
+      if (!src || src.startsWith('data:') || hasKnownRasterExt(src)) return;
+      if (svgUtils.isDrawioSvgFilename(svgUtils.extractFilenameFromUrl(src))) return;
+
+      const blockId = notionApi.findBlockIdFromDom(img);
+      if (!blockId || probedBlockIds.has(blockId) || knownDrawioBlocks.has(blockId)) return;
+      probedBlockIds.add(blockId);
+
+      try {
+        const spaceHint = notionApi.extractSpaceIdFromUrl(src);
+        const blk = await notionApi.fetchBlockRecord(blockId, spaceHint);
+        if (!blk || blk.type !== 'image') return;
+
+        const srcStr =
+          (blk.properties && blk.properties.source && blk.properties.source[0] && blk.properties.source[0][0]) || '';
+        const titleStr =
+          (blk.properties && blk.properties.title && blk.properties.title[0] && blk.properties.title[0][0]) || '';
+        const dispStr = (blk.format && blk.format.display_source) || '';
+        const candidate = [srcStr, titleStr, dispStr].find((s) =>
+          svgUtils.isDrawioSvgFilename(svgUtils.extractFilenameFromUrl(s)) || svgUtils.isDrawioSvgFilename(s)
+        );
+        if (candidate) {
+          const fname = svgUtils.isDrawioSvgFilename(candidate)
+            ? candidate
+            : svgUtils.extractFilenameFromUrl(candidate);
+          knownDrawioBlocks.set(blockId, {
+            filename: fname || 'diagram.drawio.svg',
+            spaceId: blk.space_id || spaceHint || '',
+            source: srcStr,
+          });
+        }
+      } catch {
+        // Ignore network errors during passive probe
+      }
     }
 
     function isSeparateControl(target, img) {
       if (!target || !target.closest) return false;
-      if (target.closest('[contenteditable="true"], input, textarea, figcaption')) {
+      if (target.closest('input, textarea, figcaption')) {
         return true;
+      }
+      // Notion wraps the entire .notion-page-content in contenteditable="true"!
+      // Only treat a contenteditable element as a separate control (e.g. image caption) if it does NOT contain the image.
+      const editableEl = target.closest('[contenteditable="true"]');
+      if (editableEl && !editableEl.contains(img)) {
+        return true;
+      }
+      try {
+        const cursor = getComputedStyle(target).cursor;
+        if (cursor === 'col-resize' || cursor === 'ew-resize') {
+          return true;
+        }
+      } catch {
+        // Ignore detached elements
       }
       const interactive = target.closest('button, a, [role="button"]');
       if (interactive && !interactive.contains(img)) {
@@ -240,16 +311,25 @@
         }
         btn.classList.toggle('is-dark', Boolean(dom && dom.isNotionDarkTheme && dom.isNotionDarkTheme()));
         const isFixed = host.classList.contains('is-fixed');
-        const boundsRect =
-          !isFixed && host.parentElement
-            ? host.parentElement.getBoundingClientRect()
-            : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+        const parentEl = !isFixed ? host.parentElement : null;
+        const boundsRect = parentEl
+          ? parentEl.getBoundingClientRect()
+          : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+        let minTop = 8;
+        if (parentEl) {
+          const tb = parentEl.querySelector('.notion-topbar');
+          if (tb) {
+            minTop = Math.max(8, Math.round(tb.getBoundingClientRect().bottom - boundsRect.top + 8));
+          }
+        } else {
+          minTop = 52;
+        }
         const relLeft = rect.left - boundsRect.left + 8;
         const relTop = rect.top - boundsRect.top + 8;
         const maxLeft = Math.max(8, boundsRect.width - 96);
-        const maxTop = Math.max(52, boundsRect.height - 36);
+        const maxTop = Math.max(minTop, boundsRect.height - 36);
         const left = Math.max(8, Math.min(relLeft, maxLeft));
-        const top = Math.max(52, Math.min(relTop, maxTop));
+        const top = Math.max(minTop, Math.min(relTop, maxTop));
         btn.style.left = `${Math.round(left)}px`;
         btn.style.top = `${Math.round(top)}px`;
         btn.style.display = 'inline-flex';
@@ -289,8 +369,17 @@
       const img = fromOverlay ? resolveUnderlyingPageImage(rawImg) : rawImg;
       if (!img) return;
 
-      const meta = notionApi.parseNotionImageMeta(img);
-      if (!meta || !svgUtils.isDrawioSvgFilename(meta.filename)) return;
+      const rawMeta = notionApi.parseNotionImageMeta(img);
+      if (!rawMeta) return;
+      const cached = rawMeta.blockId ? knownDrawioBlocks.get(rawMeta.blockId) : null;
+      const meta = {
+        ...rawMeta,
+        filename: svgUtils.isDrawioSvgFilename(rawMeta.filename)
+          ? rawMeta.filename
+          : (cached && cached.filename) || rawMeta.filename,
+        spaceId: rawMeta.spaceId || (cached && cached.spaceId) || '',
+      };
+      if (!svgUtils.isDrawioSvgFilename(meta.filename)) return;
 
       if (fromOverlay) {
         dismissNotionOverlay();
@@ -472,8 +561,17 @@
           hoverRaf = 0;
           if (!isActive() || dom.isOwnUiNode(target)) return;
           const img = findDrawioImageAtPoint(x, y, target, { allowOverlay: false });
-          if (img) hoverPill.show(img);
-          else hoverPill.scheduleHide();
+          if (img) {
+            hoverPill.show(img);
+          } else {
+            hoverPill.scheduleHide();
+            // Passively probe opaque-URL Notion image blocks on hover so non-.drawio.svg CDN URLs get recognized too
+            if (target && target.closest) {
+              const blk = target.closest('.notion-image-block, [data-block-id]');
+              const candidateImg = blk && blk.querySelector('img');
+              if (candidateImg) probeOpaqueImageBlock(candidateImg);
+            }
+          }
         });
       },
       { passive: true }
