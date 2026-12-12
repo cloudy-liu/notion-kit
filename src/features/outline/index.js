@@ -31,23 +31,24 @@
       box-sizing: border-box;
     }
     .nk-outline {
-      --bg-hover: rgba(55, 53, 47, 0.055);
-      --bg-active: rgba(55, 53, 47, 0.06);
+      --bg-hover: rgba(55, 53, 47, 0.04);
+      --bg-active: rgba(55, 53, 47, 0.085);
       --line: rgba(55, 53, 47, 0.09);
       --resize-hover: rgba(55, 53, 47, 0.16);
       --input-bg: rgba(242, 241, 238, 0.72);
       --input-border: rgba(55, 53, 47, 0.12);
-      --text-strong: #37352f;
+      --text-strong: #2f2d28;
       --text-h1: rgba(55, 53, 47, 0.72);
       --text-h2: rgba(55, 53, 47, 0.58);
       --text-h3: rgba(55, 53, 47, 0.46);
       --text-muted: rgba(55, 53, 47, 0.45);
-      --scroll-thumb: rgba(55, 53, 47, 0.12);
+      --scroll-thumb: rgba(55, 53, 47, 0.24);
+      --scroll-thumb-hover: rgba(55, 53, 47, 0.42);
       --focus-blue: #2383e2;
       position: absolute;
-      top: var(--nk-outline-top, 64px);
+      top: 16px;
       right: 20px;
-      max-height: calc(100vh - var(--nk-outline-top, 64px) - 36px);
+      max-height: calc(100vh - 96px);
       width: 240px;
       pointer-events: auto;
       display: none;
@@ -60,18 +61,19 @@
       transition: opacity 140ms ease;
     }
     .nk-outline.is-dark {
-      --bg-hover: rgba(255, 255, 255, 0.055);
-      --bg-active: rgba(255, 255, 255, 0.075);
+      --bg-hover: rgba(255, 255, 255, 0.045);
+      --bg-active: rgba(255, 255, 255, 0.1);
       --line: rgba(255, 255, 255, 0.09);
       --resize-hover: rgba(255, 255, 255, 0.18);
       --input-bg: rgba(255, 255, 255, 0.055);
       --input-border: rgba(255, 255, 255, 0.12);
-      --text-strong: rgba(255, 255, 255, 0.9);
+      --text-strong: rgba(255, 255, 255, 0.94);
       --text-h1: rgba(255, 255, 255, 0.7);
       --text-h2: rgba(255, 255, 255, 0.55);
       --text-h3: rgba(255, 255, 255, 0.42);
       --text-muted: rgba(255, 255, 255, 0.42);
-      --scroll-thumb: rgba(255, 255, 255, 0.14);
+      --scroll-thumb: rgba(255, 255, 255, 0.24);
+      --scroll-thumb-hover: rgba(255, 255, 255, 0.44);
     }
     .nk-outline.is-visible {
       display: flex;
@@ -186,25 +188,28 @@
       box-shadow: 0 0 0 2px rgba(35, 131, 226, 0.22);
     }
     .nk-list {
-      flex: 1;
+      flex: 1 1 auto;
       min-height: 0;
       overflow-y: auto;
-      padding: 2px 4px 12px 6px;
+      overflow-x: hidden;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      padding: 2px 4px 16px 6px;
       scrollbar-width: thin;
-      scrollbar-color: transparent transparent;
-    }
-    .nk-list:hover {
       scrollbar-color: var(--scroll-thumb) transparent;
     }
+    .nk-list:hover {
+      scrollbar-color: var(--scroll-thumb-hover) transparent;
+    }
     .nk-list::-webkit-scrollbar {
-      width: 4px;
+      width: 5px;
     }
     .nk-list::-webkit-scrollbar-thumb {
-      background: transparent;
+      background: var(--scroll-thumb);
       border-radius: 999px;
     }
     .nk-list:hover::-webkit-scrollbar-thumb {
-      background: var(--scroll-thumb);
+      background: var(--scroll-thumb-hover);
     }
     .nk-node-row {
       display: flex;
@@ -293,9 +298,6 @@
     }
     .nk-node-row.is-active .nk-item-btn {
       color: var(--text-strong);
-      font-weight: 500;
-    }
-    .nk-level-1 > .nk-node-row.is-active .nk-item-btn {
       font-weight: 600;
     }
     .nk-children {
@@ -374,6 +376,7 @@
     let apiRefreshTimer = null;
     let scrollRaf = 0;
     let scrollSpyLockUntil = 0;
+    let isPointerOverPanel = false;
     let fetchGen = 0;
     let jumpToken = 0;
     let apiState = {
@@ -456,14 +459,21 @@
       if (useFrame) {
         const topbar = frame.querySelector('.notion-topbar');
         const frameRect = frame.getBoundingClientRect();
-        let topOffset = 18;
+        let topOffset = 16;
         if (topbar) {
           const tbRect = topbar.getBoundingClientRect();
           topOffset = Math.max(56, Math.round(tbRect.bottom - frameRect.top + 16));
         }
-        panel.style.setProperty('--nk-outline-top', `${topOffset}px`);
+        const visibleBottom = Math.min(window.innerHeight, frameRect.bottom > 0 ? frameRect.bottom : window.innerHeight);
+        const panelTopViewport = frameRect.top + topOffset;
+        const maxH = Math.max(180, Math.floor(visibleBottom - panelTopViewport - 20));
+        panel.style.top = `${topOffset}px`;
+        panel.style.maxHeight = `${maxH}px`;
       } else {
-        panel.style.setProperty('--nk-outline-top', '64px');
+        const topOffset = 64;
+        const maxH = Math.max(180, Math.floor(window.innerHeight - topOffset - 20));
+        panel.style.top = `${topOffset}px`;
+        panel.style.maxHeight = `${maxH}px`;
       }
     }
 
@@ -585,6 +595,70 @@
       }
     }
 
+    function detectSpaceIdHint() {
+      // 1. Check any Notion image URL on page for spaceId query param or S3 path
+      for (const img of document.querySelectorAll('img[src]')) {
+        const src = img.getAttribute('src') || '';
+        const qm = src.match(/[?&]spaceId=([0-9a-f-]{36})/i);
+        if (qm) return qm[1].toLowerCase();
+        if (root.NotionKitDrawioApi && root.NotionKitDrawioApi.extractSpaceIdFromUrl) {
+          const fromPath = root.NotionKitDrawioApi.extractSpaceIdFromUrl(src);
+          if (fromPath) return fromPath;
+        }
+      }
+      // 2. Check Notion's localStorage space hint
+      try {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i) || '';
+          if (/space[-_]?id/i.test(k)) {
+            const v = localStorage.getItem(k) || '';
+            const m = v.match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+            if (m) return m[1].toLowerCase();
+          }
+        }
+      } catch {
+        // Ignore storage errors in sandboxed frames
+      }
+      return '';
+    }
+
+    async function fetchMissingBlocksBatch(batchIds, spaceId) {
+      const ptrRequests = batchIds.map((id) => ({
+        pointer: spaceId ? { table: 'block', id, spaceId } : { table: 'block', id },
+        version: -1,
+      }));
+
+      // 1. Modern Notion 2025/2026 endpoint: syncRecordValuesSpace
+      if (spaceId) {
+        const resSpace = await postNotionApi('syncRecordValuesSpace', { requests: ptrRequests });
+        if (resSpace && resSpace.recordMap && resSpace.recordMap.block) {
+          return resSpace.recordMap.block;
+        }
+      }
+
+      // 2. Alternate Notion sync endpoint: syncRecordValuesMain
+      const resMain = await postNotionApi('syncRecordValuesMain', { requests: ptrRequests });
+      if (resMain && resMain.recordMap && resMain.recordMap.block) {
+        return resMain.recordMap.block;
+      }
+
+      // 3. Legacy fallback: getRecordValues
+      const recData = await postNotionApi('getRecordValues', {
+        requests: batchIds.map((id) => ({ table: 'block', id })),
+      });
+      if (recData && Array.isArray(recData.results)) {
+        const mapped = Object.create(null);
+        for (let j = 0; j < batchIds.length; j++) {
+          const entry = recData.results[j];
+          if (entry && entry.value) {
+            mapped[batchIds[j]] = entry;
+          }
+        }
+        return mapped;
+      }
+      return null;
+    }
+
     async function fetchFullPageHeadings(pageId, { force = false } = {}) {
       if (!pageId) return;
       if (!force && apiState.pageId === pageId && (apiState.fetching || apiState.loaded)) {
@@ -607,19 +681,21 @@
       }
 
       const blocksById = Object.create(null);
+      let spaceId = detectSpaceIdHint();
 
       try {
         // Step 1: Load paginated chunks via loadCachedPageChunkV2 (fallback: loadPageChunk)
         let endpoint = 'loadCachedPageChunkV2';
         let cursor = { stack: [] };
-        const MAX_CHUNKS = 15;
+        const MAX_CHUNKS = 25;
 
         for (let chunkNumber = 0; chunkNumber < MAX_CHUNKS; chunkNumber++) {
           if (myGen !== fetchGen) return;
 
+          const pageObj = spaceId ? { id: pageId, spaceId } : { id: pageId };
           const payload =
             endpoint === 'loadCachedPageChunkV2'
-              ? { page: { id: pageId }, limit: 100, cursor, chunkNumber, verticalColumns: false }
+              ? { page: pageObj, limit: 100, cursor, chunkNumber, verticalColumns: false }
               : { pageId, limit: 100, cursor, chunkNumber, verticalColumns: false };
 
           let data = await postNotionApi(endpoint, payload);
@@ -639,6 +715,15 @@
           }
 
           mergeBlockMap(blocksById, data.recordMap.block);
+          if (!spaceId) {
+            const rootNow = parser.unwrapNotionBlock(blocksById[pageId]);
+            if (rootNow && rootNow.space_id) {
+              spaceId = rootNow.space_id;
+            } else if (data.recordMap.space) {
+              const firstSpace = Object.keys(data.recordMap.space)[0];
+              if (firstSpace) spaceId = firstSpace;
+            }
+          }
 
           const nextStack = data.cursor && Array.isArray(data.cursor.stack) ? data.cursor.stack : [];
           if (nextStack.length === 0) {
@@ -649,51 +734,53 @@
 
         if (myGen !== fetchGen) return;
 
-        // Step 2: Hydrate any remaining child block IDs not yet returned by chunk pagination
+        // Step 2: Hydrate ALL remaining child block IDs referenced by the page (up to 2000 blocks across 2 passes)
         const rootBlock = parser.unwrapNotionBlock(blocksById[pageId]);
         if (rootBlock) {
-          const missingIds = [];
-          const queued = new Set();
-          const inspectQueue = [pageId];
-          while (inspectQueue.length > 0 && missingIds.length < 400) {
-            const curId = inspectQueue.shift();
-            const blk = parser.unwrapNotionBlock(blocksById[curId]);
-            if (!blk || !Array.isArray(blk.content)) continue;
-            const isRoot = curId === pageId;
-            const recurse =
-              isRoot ||
-              blk.type === 'column_list' ||
-              blk.type === 'column' ||
-              blk.type === 'callout' ||
-              blk.type === 'quote' ||
-              blk.type === 'transclusion_container' ||
-              blk.type === 'synced_block';
-            if (!recurse) continue;
-            for (const cid of blk.content) {
-              if (!cid || queued.has(cid)) continue;
-              queued.add(cid);
-              if (blocksById[cid]) {
-                inspectQueue.push(cid);
-              } else {
-                missingIds.push(cid);
-              }
-            }
-          }
+          if (!spaceId && rootBlock.space_id) spaceId = rootBlock.space_id;
 
-          for (let i = 0; i < missingIds.length; i += 100) {
-            if (myGen !== fetchGen) return;
-            const batch = missingIds.slice(i, i + 100);
-            const recData = await postNotionApi('getRecordValues', {
-              requests: batch.map((id) => ({ table: 'block', id })),
-            });
-            if (recData && Array.isArray(recData.results)) {
-              for (let j = 0; j < batch.length; j++) {
-                const entry = recData.results[j];
-                if (entry && entry.value) {
-                  blocksById[batch[j]] = entry;
+          for (let pass = 0; pass < 2; pass++) {
+            const missingIds = [];
+            const queued = new Set();
+            const inspectQueue = [pageId];
+            while (inspectQueue.length > 0 && missingIds.length < 2000) {
+              const curId = inspectQueue.shift();
+              const blk = parser.unwrapNotionBlock(blocksById[curId]);
+              if (!blk || !Array.isArray(blk.content)) continue;
+              const isRoot = curId === pageId;
+              const recurse =
+                isRoot ||
+                blk.type === 'column_list' ||
+                blk.type === 'column' ||
+                blk.type === 'callout' ||
+                blk.type === 'quote' ||
+                blk.type === 'transclusion_container' ||
+                blk.type === 'synced_block';
+              if (!recurse) continue;
+              for (const cid of blk.content) {
+                if (!cid || queued.has(cid)) continue;
+                queued.add(cid);
+                if (blocksById[cid]) {
+                  inspectQueue.push(cid);
+                } else {
+                  missingIds.push(cid);
                 }
               }
             }
+
+            if (missingIds.length === 0) break;
+
+            let fetchedAny = false;
+            for (let i = 0; i < missingIds.length; i += 100) {
+              if (myGen !== fetchGen) return;
+              const batch = missingIds.slice(i, i + 100);
+              const fetchedMap = await fetchMissingBlocksBatch(batch, spaceId);
+              if (fetchedMap && Object.keys(fetchedMap).length > 0) {
+                mergeBlockMap(blocksById, fetchedMap);
+                fetchedAny = true;
+              }
+            }
+            if (!fetchedAny) break;
           }
         }
 
@@ -707,7 +794,7 @@
           blockOrderMap: extracted.blockOrderMap,
           totalBlocks: extracted.totalBlocks,
           fetching: false,
-          loaded: Object.keys(blocksById).length > 0,
+          loaded: Boolean(rootBlock),
         };
         refresh(false);
       } catch {
@@ -1031,6 +1118,7 @@
       const tree = parser.buildHeadingTree(headings, config.maxLevel);
       const filtered = parser.filterHeadingTree(tree, filterQuery);
       const hasQuery = Boolean(filterQuery.trim());
+      const savedScrollTop = listEl.scrollTop;
 
       listEl.innerHTML = '';
 
@@ -1100,6 +1188,9 @@
         frag.appendChild(buildNodeEl(rootNode));
       }
       listEl.appendChild(frag);
+      if (savedScrollTop > 0) {
+        listEl.scrollTop = Math.min(savedScrollTop, Math.max(0, listEl.scrollHeight - listEl.clientHeight));
+      }
     }
 
     function setActiveHeading(nextId, autoScrollOutline = true) {
@@ -1108,8 +1199,16 @@
       for (const row of listEl.querySelectorAll('.nk-node-row')) {
         const isAct = row.dataset.id === activeHeadingId;
         row.classList.toggle('is-active', isAct);
-        if (isAct && autoScrollOutline) {
-          row.scrollIntoView({ block: 'nearest' });
+        if (isAct && autoScrollOutline && !isPointerOverPanel) {
+          const listRect = listEl.getBoundingClientRect();
+          const rowRect = row.getBoundingClientRect();
+          if (listRect.height > 0) {
+            if (rowRect.top < listRect.top + 8) {
+              listEl.scrollTop -= listRect.top + 8 - rowRect.top;
+            } else if (rowRect.bottom > listRect.bottom - 8) {
+              listEl.scrollTop += rowRect.bottom - (listRect.bottom - 8);
+            }
+          }
         }
       }
     }
@@ -1217,6 +1316,31 @@
       if (isOpen) updateScrollSpy();
       return { ok: true, isOpen };
     }
+
+    // Pointer tracking + dedicated wheel scroll isolation so Outline always scrolls smoothly
+    // without Notion's page scroller hijacking or chaining wheel events
+    panel.addEventListener('mouseenter', () => {
+      isPointerOverPanel = true;
+    });
+    panel.addEventListener('mouseleave', () => {
+      isPointerOverPanel = false;
+    });
+    panel.addEventListener(
+      'wheel',
+      (evt) => {
+        if (evt.ctrlKey || evt.deltaY === 0) return;
+        if (listEl.scrollHeight <= listEl.clientHeight + 1) return;
+        evt.stopPropagation();
+        let dy = evt.deltaY;
+        if (evt.deltaMode === 1) dy *= 28;
+        else if (evt.deltaMode === 2) dy *= listEl.clientHeight;
+        const maxScroll = listEl.scrollHeight - listEl.clientHeight;
+        const nextTop = Math.max(0, Math.min(maxScroll, listEl.scrollTop + dy));
+        evt.preventDefault();
+        listEl.scrollTop = nextTop;
+      },
+      { passive: false }
+    );
 
     // Header actions
     searchBtn.addEventListener('click', () => {
