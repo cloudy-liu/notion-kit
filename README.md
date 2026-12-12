@@ -47,17 +47,23 @@
 
 ---
 
-## 安装方式（Chrome / Edge 开发者模式）
+## 安装方式（Chrome / Edge 通用）
 
-1. 克隆或下载本仓库到本地：
+### 方式一：下载 Release 压缩包（推荐，无需 Git）
+1. 前往 [GitHub Releases](https://github.com/cloudy-liu/notion-kit/releases/latest) 下载 `notion-kit-v*.zip` 并解压到本地任意文件夹（不要删除该解压目录）。
+2. 在 Chrome 地址栏打开 `chrome://extensions/`（Edge 打开 `edge://extensions/`）。
+3. 打开 **「开发者模式」** 开关（Chrome 在右上角，Edge 在左侧栏）。
+4. 点击 **「加载已解压的扩展程序」**（Edge 为 **「加载解压缩的扩展」**），选择刚刚解压出来的文件夹（包含 `manifest.json` 的那一层）。
+5. 刷新已打开的 `app.notion.com` 或 `www.notion.so` 页面即可生效。
+
+### 方式二：Git 克隆（方便随时 `git pull` 更新）
+1. 克隆本仓库到本地：
    ```bash
    git clone https://github.com/cloudy-liu/notion-kit.git
    ```
-2. 在 Chrome 地址栏打开 `chrome://extensions/`（Edge 为 `edge://extensions/`）。
-3. 打开右上角 **「开发者模式」** 开关。
-4. 点击 **「加载已解压的扩展程序」**，选择本项目根目录 `notion-kit`。
-5. *(建议)* 若此前装过官方 `draw.io for Notion` 或旧版 `Notion Draw.io Studio`，先将其关闭或移除，避免重复监听。
-6. 刷新已打开的 `app.notion.com` 或 `www.notion.so` 页面即可生效。
+2. 按上述步骤在 Chrome / Edge 扩展管理页加载 `notion-kit` 目录即可。
+
+> *(建议)* 若此前装过官方 `draw.io for Notion` 或旧版 `Notion Draw.io Studio`，先将其关闭或移除，避免重复监听。
 
 ---
 
@@ -83,12 +89,14 @@ notion-kit/
 ├── manifest.json                   # Chrome Manifest V3 清单（零构建，直接加载）
 ├── icons/                          # 扩展图标（16/32/48/128）
 ├── src/
+│   ├── background.js               # MV3 Service Worker：无 CORS 代理读写 Notion CDN / S3 SVG 源文件
 │   ├── core/
 │   │   ├── settings.js             # 统一配置模型、chrome.storage.sync 持久化与旧版迁移
 │   │   └── dom-utils.js            # Notion 宿主检测、SPA 路由监听、亮/暗主题同步
 │   ├── features/
 │   │   ├── outline/
 │   │   │   ├── heading-parser.js   # 纯函数：标题树构建、搜索过滤、Scroll Spy、布局计算
+│   │   │   ├── navigation.js       # 虚拟章节定位、可中断滚动动画与落位提示
 │   │   │   └── index.js            # Shadow DOM 右侧常驻目录、推开让位、拖拽调宽
 │   │   ├── page-width/
 │   │   │   └── index.js            # 全局自定义页面宽度（自动跳过全页数据库）
@@ -106,6 +114,7 @@ notion-kit/
 │   └── popup/
 │       ├── popup.html / .css / .js # 统一模块化控制面板
 └── tests/
+    ├── outline.browser.mjs         # 可选的 Chromium 目录跳转集成测试
     ├── svg-utils.test.mjs          # Draw.io SVG 与 Notion 格式单元测试
     └── outline-and-settings.test.mjs # 目录树、Scroll Spy、布局算法与配置单元测试
 ```
@@ -119,6 +128,8 @@ notion-kit/
 ```bash
 node --test
 ```
+
+可选的浏览器测试在本地模拟 Notion 分段渲染，无需登录。安装 Playwright 和 Chromium 后，在仓库根目录运行 `node tests/outline.browser.mjs`。也可以设置 `CHROME_PATH` 指向已有的 Chrome 可执行文件。
 
 ---
 

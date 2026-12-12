@@ -7,6 +7,11 @@
   const settingsLib = globalThis.NotionKitSettings;
   const svgUtils = globalThis.NotionKitDrawioSvg;
 
+  const manifest = globalThis.chrome?.runtime?.getManifest?.();
+  if (manifest) {
+    document.getElementById('extensionLabel').textContent = `${manifest.name} v${manifest.version}`;
+  }
+
   const statusText = document.getElementById('statusText');
   const insertBtn = document.getElementById('insertBtn');
   const toggleOutlineBtn = document.getElementById('toggleOutlineBtn');

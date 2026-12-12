@@ -462,6 +462,7 @@
             config: {
               settingsName: 'notion-kit-drawio',
               defaultAdaptiveColors: cfg.background === 'adaptive' ? 'auto' : 'none',
+              zoomWheel: false,
             },
           });
           break;

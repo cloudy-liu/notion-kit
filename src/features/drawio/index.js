@@ -260,6 +260,7 @@
                 font-size: 12px;
                 font-weight: 500;
                 line-height: 1;
+                white-space: nowrap;
                 box-shadow: 0 0 0 1px rgba(15, 15, 15, 0.08), 0 2px 4px rgba(15, 15, 15, 0.08);
                 cursor: pointer;
                 transition: background 100ms ease, color 100ms ease;

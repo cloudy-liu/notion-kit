@@ -375,10 +375,10 @@
     let scanTimer = null;
     let apiRefreshTimer = null;
     let scrollRaf = 0;
-    let scrollSpyLockUntil = 0;
+    let mountedBlocks = null;
+    let landedTop = null;
     let isPointerOverPanel = false;
     let fetchGen = 0;
-    let jumpToken = 0;
     let apiState = {
       pageId: null,
       blocksById: null,
@@ -561,16 +561,18 @@
       return null;
     }
 
-    function findBlockElInPage(blockId) {
-      if (!blockId) return null;
-      const pageContent = dom.findPageContent();
-      if (!pageContent) return null;
-      const safeId = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(blockId) : blockId.replace(/"/g, '\\"');
-      const el = pageContent.querySelector(`[data-block-id="${safeId}"]`);
-      if (el && !dom.isInsideOverlay(el) && el.getClientRects().length > 0) {
-        return el;
+    // Reuse one block index for navigation and scroll spy until Notion changes the DOM.
+    function getMountedBlocks() {
+      if (mountedBlocks) return mountedBlocks;
+      mountedBlocks = new Map();
+      const page = dom.findPageContent();
+      if (page) {
+        for (const el of page.querySelectorAll('[data-block-id]')) {
+          const id = el.getAttribute('data-block-id');
+          if (!mountedBlocks.has(id) && !dom.isInsideOverlay(el)) mountedBlocks.set(id, el);
+        }
       }
-      return null;
+      return mountedBlocks;
     }
 
     async function postNotionApi(endpoint, body) {
@@ -746,18 +748,8 @@
             while (inspectQueue.length > 0 && missingIds.length < 2000) {
               const curId = inspectQueue.shift();
               const blk = parser.unwrapNotionBlock(blocksById[curId]);
-              if (!blk || !Array.isArray(blk.content)) continue;
-              const isRoot = curId === pageId;
-              const recurse =
-                isRoot ||
-                blk.type === 'column_list' ||
-                blk.type === 'column' ||
-                blk.type === 'callout' ||
-                blk.type === 'quote' ||
-                blk.type === 'transclusion_container' ||
-                blk.type === 'synced_block';
-              if (!recurse) continue;
-              for (const cid of blk.content) {
+              if (!blk) continue;
+              for (const cid of parser.outlineChildren(blk, curId === pageId)) {
                 if (!cid || queued.has(cid)) continue;
                 queued.add(cid);
                 if (blocksById[cid]) {
@@ -1015,103 +1007,29 @@
       }
     }
 
-    function flashAndScrollToEl(el, scroller, id) {
-      if (scroller) {
-        const scrollerRect = scroller.getBoundingClientRect();
-        const elRect = el.getBoundingClientRect();
-        const nextTop = scroller.scrollTop + (elRect.top - scrollerRect.top) - 24;
-        scroller.scrollTo({ top: Math.max(0, nextTop), behavior: 'smooth' });
-      } else {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-
-      el.classList.remove('nk-heading-flash');
-      void el.offsetWidth;
-      el.classList.add('nk-heading-flash');
-      setTimeout(() => el.classList.remove('nk-heading-flash'), 1200);
-
-      scrollSpyLockUntil = Date.now() + 750;
-      setActiveHeading(id, false);
-    }
-
-    function getMountedOrderRange() {
-      const pageContent = dom.findPageContent();
-      const orderMap = apiState.blockOrderMap;
-      if (!pageContent || !orderMap) return null;
-
-      let minOrder = Infinity;
-      let maxOrder = -Infinity;
-      const nodes = pageContent.querySelectorAll('[data-block-id]');
-      for (const node of nodes) {
-        const bid = node.getAttribute('data-block-id');
-        if (bid && Object.prototype.hasOwnProperty.call(orderMap, bid)) {
-          const ord = orderMap[bid];
-          if (ord < minOrder) minOrder = ord;
-          if (ord > maxOrder) maxOrder = ord;
+    const navigation = root.NotionKitOutlineNavigation.create({
+      getBlocks: getMountedBlocks,
+      getOrder: (id) => apiState.blockOrderMap[id],
+      onFinish(el) {
+        // Keep the clicked row at clamped bottom positions until the reader moves.
+        landedTop = el ? (currentScroller || document.scrollingElement)?.scrollTop : null;
+        if (!el) {
+          setActiveHeading(null, false);
+          handleScroll();
         }
-      }
-      if (!Number.isFinite(minOrder)) return null;
-      return { minOrder, maxOrder };
-    }
+      },
+    });
 
     function scrollToHeading(id) {
       const target = headings.find((h) => h.id === id);
       if (!target) return;
-
-      const myJump = ++jumpToken;
-      const scroller = dom.findNotionScroller();
-      const liveEl =
-        (target.el && document.body.contains(target.el) && target.el.getClientRects().length > 0
-          ? target.el
-          : null) || findBlockElInPage(id);
-
-      if (liveEl) {
-        flashAndScrollToEl(liveEl, scroller, id);
-        return;
-      }
-
-      // Target heading is currently virtualized off-screen by Notion:
-      // jump proportionally to trigger chunk hydration and converge onto exact block.
+      bindScroller();
+      const scroller = currentScroller || document.scrollingElement;
       if (!scroller) return;
-
-      scrollSpyLockUntil = Date.now() + 2000;
+      navigation.cancel({ silent: true });
+      landedTop = null;
       setActiveHeading(id, false);
-
-      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-      const ratio = Number.isFinite(target.ratio) ? target.ratio : 0.5;
-      scroller.scrollTop = Math.round(maxScroll * ratio);
-
-      let attempts = 0;
-      const MAX_ATTEMPTS = 12;
-
-      function tryConverge() {
-        if (myJump !== jumpToken) return;
-        const foundEl = findBlockElInPage(id);
-        if (foundEl) {
-          target.el = foundEl;
-          flashAndScrollToEl(foundEl, scroller, id);
-          return;
-        }
-
-        attempts++;
-        if (attempts >= MAX_ATTEMPTS) {
-          return;
-        }
-
-        const range = getMountedOrderRange();
-        const curMaxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-        if (range && Number.isFinite(target.orderIndex)) {
-          const stepPx = Math.max(scroller.clientHeight * 0.85, 420);
-          if (target.orderIndex > range.maxOrder) {
-            scroller.scrollTop = Math.min(curMaxScroll, scroller.scrollTop + stepPx);
-          } else if (target.orderIndex < range.minOrder) {
-            scroller.scrollTop = Math.max(0, scroller.scrollTop - stepPx);
-          }
-        }
-        setTimeout(tryConverge, 110);
-      }
-
-      setTimeout(tryConverge, 110);
+      navigation.jump(target, scroller, apiState.totalBlocks);
     }
 
     function renderTree() {
@@ -1215,19 +1133,22 @@
 
     function updateScrollSpy() {
       if (!config.enabled || headings.length === 0) return;
-      if (Date.now() < scrollSpyLockUntil) return;
+      if (navigation.isActive()) return;
+      const scroller = currentScroller || document.scrollingElement;
+      if (landedTop !== null && scroller && Math.abs(scroller.scrollTop - landedTop) <= 2) return;
+      landedTop = null;
 
-      const mountedRange = getMountedOrderRange();
-      const firstMountedOrder = mountedRange ? mountedRange.minOrder : null;
+      const blocks = getMountedBlocks();
+      let firstMountedOrder = Infinity;
+      for (const id of blocks.keys()) {
+        const order = apiState.blockOrderMap[id];
+        if (order < firstMountedOrder) firstMountedOrder = order;
+      }
       const positions = [];
 
       for (const h of headings) {
-        let el = h.el && document.body.contains(h.el) && h.el.getClientRects().length > 0 ? h.el : null;
-        if (!el && h.id) {
-          el = findBlockElInPage(h.id);
-          if (el) h.el = el;
-        }
-        if (el) {
+        const el = blocks.get(h.id) || (h.id.startsWith('nk-h-') && h.el?.isConnected && h.el);
+        if (el && el.getClientRects().length) {
           positions.push({ id: h.id, top: el.getBoundingClientRect().top });
         } else if (Number.isFinite(firstMountedOrder) && Number.isFinite(h.orderIndex)) {
           positions.push({
@@ -1237,7 +1158,6 @@
         }
       }
 
-      const scroller = currentScroller || dom.findNotionScroller();
       const atBottom = Boolean(
         scroller &&
           scroller.scrollHeight > scroller.clientHeight + 20 &&
@@ -1258,8 +1178,11 @@
     }
 
     function bindScroller() {
-      const scroller = dom.findNotionScroller();
+      const scroller = dom.findPageContent()?.closest('.notion-scroller.vertical') || dom.findNotionScroller();
       if (scroller === currentScroller) return;
+      navigation.cancel();
+      mountedBlocks = null;
+      landedTop = null;
       if (currentScroller) {
         currentScroller.removeEventListener('scroll', handleScroll);
       }
@@ -1271,6 +1194,9 @@
 
     function refresh(forceRender = false) {
       if (!config.enabled) {
+        navigation.cancel();
+        mountedBlocks = null;
+        landedTop = null;
         updateLayout();
         return;
       }
@@ -1286,15 +1212,12 @@
       const nextHeadings = parser.mergeOutlineHeadings(useApiHeadings, domHeadings);
       const sig = nextHeadings.map((h) => `${h.id}:${h.level}:${h.text}`).join('|');
 
+      // The API may change block positions without changing any labels.
+      headings = nextHeadings;
       if (forceRender || sig !== lastSignature) {
         lastSignature = sig;
-        headings = nextHeadings;
+        landedTop = null;
         renderTree();
-      } else {
-        // Keep live DOM element references fresh even when titles haven't changed (e.g., scrolling)
-        for (let i = 0; i < headings.length && i < nextHeadings.length; i++) {
-          headings[i].el = nextHeadings[i].el;
-        }
       }
       updateLayout();
       updateScrollSpy();
@@ -1422,7 +1345,10 @@
       searchInput.value = '';
       activeHeadingId = null;
       lastSignature = '';
-      jumpToken++;
+      navigation.cancel();
+      mountedBlocks = null;
+      landedTop = null;
+      fetchGen++;
       apiState = {
         pageId: null,
         blocksById: null,
@@ -1441,6 +1367,8 @@
       let sawStructuralEdit = false;
       for (const m of mutations) {
         if (m.target && dom.isOwnUiNode(m.target)) continue;
+        mountedBlocks = null;
+        navigation.onMount();
         if (m.type === 'characterData') {
           sawStructuralEdit = true;
         }
@@ -1455,6 +1383,8 @@
       domObserver.observe(document.body, {
         childList: true,
         subtree: true,
+        attributes: true,
+        attributeFilter: ['data-block-id'],
         characterData: true,
       });
     }

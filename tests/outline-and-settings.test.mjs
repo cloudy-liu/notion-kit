@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const settingsLib = require('../src/core/settings.js');
 const parser = require('../src/features/outline/heading-parser.js');
+const outlineNav = require('../src/features/outline/navigation.js');
 const imageViewer = require('../src/features/image-viewer/index.js');
 
 test('normalizeSettings provides clean defaults and migrates legacy flat drawio keys', () => {
@@ -296,6 +297,27 @@ test('mergeOutlineHeadings preserves off-screen API headings while reflecting li
   );
 });
 
+test('DOM-only headings never pass off their list index as an API block order', () => {
+  const live = { id: 'new', level: 1, text: 'New' };
+  const api = { id: 'old', level: 1, text: 'Old', orderIndex: 95, ratio: 0.95 };
+  for (const snapshot of [[], [api]]) {
+    const item = parser.mergeOutlineHeadings(snapshot, [live]).find((h) => h.id === 'new');
+    assert.equal(item.orderIndex, undefined);
+    assert.equal(item.ratio, undefined);
+  }
+});
+
+test('hydration follows list children and synced references but skips subpages and toggles', () => {
+  for (const type of ['bulleted_list', 'numbered_list', 'to_do', 'paragraph']) {
+    assert.deepEqual(parser.outlineChildren({ type, content: ['heading'] }, false), ['heading']);
+  }
+  const ref = { type: 'transclusion_reference', format: { transclusion_reference_pointer: { id: 'src' } } };
+  assert.deepEqual(parser.outlineChildren(ref, false), ['src']);
+  for (const type of ['page', 'toggle']) {
+    assert.deepEqual(parser.outlineChildren({ type, content: ['hidden'] }, false), []);
+  }
+});
+
 test('imageViewer computeFitScale fits large images inside padded viewport and caps small images at 1.0', () => {
   // Large 2400x1600 diagram in 1600x960 viewport (padX=64, padY=128 -> avail 1536x832)
   const largeFit = imageViewer.computeFitScale(2400, 1600, 1600, 960);
@@ -355,4 +377,30 @@ test('imageViewer computeZoomAroundPoint keeps cursor anchor point stationary an
     centerY: 480,
   });
   assert.equal(clampedMin.scale, 0.25);
+});
+
+test('outline navigation easeOutCubic launches immediately and computeGlideDuration stays snappy', () => {
+  assert.equal(outlineNav.easeOutCubic(0), 0);
+  assert.equal(outlineNav.easeOutCubic(1), 1);
+  // Strong ease-out moves significantly faster than linear (and much faster than smoothstep) at t=0.1
+  assert.ok(outlineNav.easeOutCubic(0.1) > 0.25);
+  // Duration stays fast (140ms..260ms) across short and multi-screen jumps
+  assert.equal(outlineNav.computeGlideDuration(10, 800), 141);
+  const oneScreen = outlineNav.computeGlideDuration(800, 800);
+  assert.ok(oneScreen >= 180 && oneScreen <= 210, `expected snappy 1-screen duration, got ${oneScreen}`);
+  assert.equal(outlineNav.computeGlideDuration(20000, 800), 260);
+});
+
+test('outline navigation retargetGlide preserves exact current scroll position without velocity stall', () => {
+  const anim = { from: 0, goal: 1000, start: 100, duration: 200 };
+  // At now = 150 (t = 0.25), eased = 1 - 0.75^3 = 0.578125, currentTop = 578.125
+  const eased = outlineNav.easeOutCubic(0.25);
+  const currentTop = 1000 * eased;
+  const retargeted = outlineNav.retargetGlide(anim, currentTop, 1120, 150, 800);
+  // Keeps the same start & duration (no reset to zero velocity) and matches currentTop at t=0.25
+  assert.equal(retargeted.start, 100);
+  assert.equal(retargeted.duration, 200);
+  assert.equal(retargeted.goal, 1120);
+  const evalNow = retargeted.from + (retargeted.goal - retargeted.from) * eased;
+  assert.ok(Math.abs(evalNow - currentTop) < 1e-6);
 });

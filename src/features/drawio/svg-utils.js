@@ -44,6 +44,7 @@
       configure: '1',
       noSaveBtn: '1',
       noExitBtn: '1',
+      saveAndExit: '0',
       ui: cfg.ui,
     });
     if (cfg.lang !== 'auto') {

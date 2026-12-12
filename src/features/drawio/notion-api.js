@@ -208,12 +208,99 @@
     return typeof text === 'string' && /<svg\b/i.test(text) && (/\bmxfile\b/i.test(text) || /\bmxGraphModel\b/i.test(text));
   }
 
-  async function fetchTextSafe(url, credentials) {
+  function fetchTextViaBackground(url, credentials) {
+    return new Promise((resolve, reject) => {
+      if (
+        typeof chrome === 'undefined' ||
+        !chrome.runtime ||
+        typeof chrome.runtime.sendMessage !== 'function'
+      ) {
+        reject(new Error('Background fetch unavailable'));
+        return;
+      }
+      try {
+        chrome.runtime.sendMessage({ type: 'nk:fetchText', url, credentials }, (resp) => {
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          if (!resp || !resp.ok) {
+            reject(new Error((resp && resp.error) || 'Background fetch failed'));
+            return;
+          }
+          resolve(resp.text || '');
+        });
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  function putSvgViaBackground(url, headers, svgText) {
+    return new Promise((resolve, reject) => {
+      if (
+        typeof chrome === 'undefined' ||
+        !chrome.runtime ||
+        typeof chrome.runtime.sendMessage !== 'function'
+      ) {
+        reject(new Error('Background upload unavailable'));
+        return;
+      }
+      try {
+        chrome.runtime.sendMessage({ type: 'nk:putSvg', url, headers, svgText }, (resp) => {
+          if (chrome.runtime.lastError) {
+            reject(new Error(chrome.runtime.lastError.message));
+            return;
+          }
+          if (!resp || !resp.ok) {
+            reject(new Error((resp && resp.error) || 'Background upload failed'));
+            return;
+          }
+          resolve(resp);
+        });
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+
+  async function fetchTextDirect(url, credentials) {
     const res = await fetch(url, { method: 'GET', credentials });
     if (!res.ok) {
       throw new Error(`HTTP ${res.status}`);
     }
     return await res.text();
+  }
+
+  async function fetchTextSafe(url, credentials) {
+    const parsed = new URL(url, window.location.origin);
+    const fullUrl = parsed.href;
+    const isCrossOrigin = parsed.origin !== window.location.origin;
+    const isRedirectingImageProxy = !isCrossOrigin && parsed.pathname.startsWith('/image/');
+
+    // Prefer MV3 background service worker for cross-origin Notion CDN / S3 URLs
+    // and Notion's /image/ 302 proxy so browser page CORS never blocks reading the SVG.
+    if (isCrossOrigin || isRedirectingImageProxy) {
+      try {
+        return await fetchTextViaBackground(fullUrl, credentials);
+      } catch (bgErr) {
+        try {
+          return await fetchTextDirect(fullUrl, credentials);
+        } catch {
+          throw bgErr;
+        }
+      }
+    }
+
+    try {
+      return await fetchTextDirect(fullUrl, credentials);
+    } catch (directErr) {
+      try {
+        return await fetchTextViaBackground(fullUrl, credentials);
+      } catch {
+        throw directErr;
+      }
+    }
   }
 
   async function fetchSvgSource(url) {
@@ -401,9 +488,9 @@
       }
     }
 
-    // 5. Fallback: try direct img URL (stripped of /size/... first, then raw)
+    // 5. Fallback: try direct img URL (valid signed meta.url first, then stripped /size/)
     const strippedUrl = meta.url.replace(/\/size\/[^/?#]+/i, '');
-    const candidates = strippedUrl !== meta.url ? [strippedUrl, meta.url] : [meta.url];
+    const candidates = strippedUrl !== meta.url ? [meta.url, strippedUrl] : [meta.url];
     let lastErr = null;
     for (const candidate of candidates) {
       try {
@@ -424,6 +511,18 @@
     const safeW = Number.isFinite(width) && width > 0 ? Math.round(width) : 640;
     const safeH = Number.isFinite(height) && height > 0 ? Math.round(height) : 360;
     const aspect = safeH / safeW;
+
+    // Diagrams wider than a narrow Notion column should use responsive page width
+    // so they adapt cleanly across custom widths, desktop, and mobile without overflowing.
+    if (safeW > 680) {
+      return {
+        display_source: url,
+        block_full_width: false,
+        block_page_width: true,
+        block_preserve_scale: true,
+        block_aspect_ratio: aspect,
+      };
+    }
 
     return {
       display_source: url,
@@ -483,13 +582,19 @@
       }
     }
 
-    const putRes = await fetch(uploadInfo.signedPutUrl, {
-      method: 'PUT',
-      headers: putHeaders,
-      body: new Blob([bytes], { type: 'image/svg+xml' }),
-    });
-    if (!putRes.ok) {
-      throw new Error(`Upload to storage failed (HTTP ${putRes.status})`);
+    try {
+      const putRes = await fetch(uploadInfo.signedPutUrl, {
+        method: 'PUT',
+        headers: putHeaders,
+        body: new Blob([bytes], { type: 'image/svg+xml' }),
+      });
+      if (!putRes.ok) {
+        throw new Error(`Upload to storage failed (HTTP ${putRes.status})`);
+      }
+    } catch (directErr) {
+      await putSvgViaBackground(uploadInfo.signedPutUrl, putHeaders, svgText).catch(() => {
+        throw directErr;
+      });
     }
 
     const fileUrl = uploadInfo.url;

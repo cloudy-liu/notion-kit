@@ -232,6 +232,14 @@
     'paragraph',
   ]);
 
+  // Hydration and extraction must follow the same children, including synced blocks.
+  function outlineChildren(block, isRoot) {
+    if (!isRoot && !INLINE_CONTAINER_TYPES.has(block.type)) return [];
+    const content = Array.isArray(block.content) ? block.content : [];
+    const pointer = block.type === 'transclusion_reference' && block.format?.transclusion_reference_pointer;
+    return pointer?.id ? [pointer.id, ...content] : content;
+  }
+
   const HEADING_TYPE_LEVEL = {
     header: 1,
     sub_header: 2,
@@ -282,18 +290,8 @@
         }
       }
 
-      if (block.type === 'transclusion_reference') {
-        const ptr = block.format && block.format.transclusion_reference_pointer;
-        if (ptr && ptr.id) {
-          walk(ptr.id, false);
-        }
-      }
-
-      if (isRoot || INLINE_CONTAINER_TYPES.has(block.type)) {
-        const children = Array.isArray(block.content) ? block.content : [];
-        for (const childId of children) {
-          walk(childId, false);
-        }
+      for (const childId of outlineChildren(block, isRoot)) {
+        walk(childId, false);
       }
     }
 
@@ -316,11 +314,8 @@
     const safeDom = Array.isArray(domHeadings) ? domHeadings : [];
 
     if (safeApi.length === 0) {
-      return safeDom.map((h, idx) => ({
-        ...h,
-        orderIndex: Number.isFinite(h.orderIndex) ? h.orderIndex : idx,
-        ratio: Number.isFinite(h.ratio) ? h.ratio : idx / Math.max(1, safeDom.length),
-      }));
+      // DOM heading rank is not comparable with an API block order.
+      return safeDom.slice();
     }
 
     const domById = new Map();
@@ -371,8 +366,6 @@
         id: dh.id,
         level: dh.level,
         text: dh.text,
-        orderIndex: insertIdx,
-        ratio: insertIdx / Math.max(1, merged.length + 1),
         el: dh.el || null,
       });
       seenIds.add(dh.id);
@@ -389,6 +382,7 @@
     formatNotionUuid,
     extractPageIdFromUrl,
     unwrapNotionBlock,
+    outlineChildren,
     extractRichTextTitle,
     extractHeadingsFromRecordMap,
     mergeOutlineHeadings,

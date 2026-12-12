@@ -134,20 +134,31 @@ test('buildEditorUrl uses full diagrams.net embed mode instead of embedInline', 
   assert.ok(url.includes('lang=zh'));
   assert.ok(url.includes('noSaveBtn=1'));
   assert.ok(url.includes('noExitBtn=1'));
+  assert.ok(url.includes('saveAndExit=0'));
   assert.ok(!url.includes('embedInline=1'));
 });
 
-test('buildImageFormatArgs preserves natural scale and computes aspect ratio', () => {
-  const fmt = notionApi.buildImageFormatArgs({
-    url: 'https://s3.example/test.drawio.svg',
-    width: 718.4,
-    height: 328.2,
+test('buildImageFormatArgs uses responsive page width for wide diagrams and natural width for compact ones', () => {
+  const wide = notionApi.buildImageFormatArgs({
+    url: 'https://s3.example/wide.drawio.svg',
+    width: 1420.4,
+    height: 710.2,
   });
-  assert.equal(fmt.block_preserve_scale, true);
-  assert.equal(fmt.block_full_width, false);
-  assert.equal(fmt.block_page_width, false);
-  assert.equal(fmt.block_width, 718);
-  assert.ok(Math.abs(fmt.block_aspect_ratio - 328 / 718) < 1e-6);
+  assert.equal(wide.block_preserve_scale, true);
+  assert.equal(wide.block_full_width, false);
+  assert.equal(wide.block_page_width, true);
+  assert.equal(wide.block_width, undefined);
+  assert.ok(Math.abs(wide.block_aspect_ratio - 710 / 1420) < 1e-6);
+
+  const compact = notionApi.buildImageFormatArgs({
+    url: 'https://s3.example/small.drawio.svg',
+    width: 480,
+    height: 240,
+  });
+  assert.equal(compact.block_preserve_scale, true);
+  assert.equal(compact.block_page_width, false);
+  assert.equal(compact.block_width, 480);
+  assert.equal(compact.block_aspect_ratio, 0.5);
 });
 
 test('isEditableNotionHost allows notion.so/notion.com and excludes notion.site', () => {
