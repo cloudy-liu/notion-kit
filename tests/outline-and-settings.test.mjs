@@ -15,6 +15,7 @@ test('normalizeSettings provides clean defaults and migrates legacy flat drawio 
   assert.equal(defaults.imageViewer.enabled, true);
   assert.equal(defaults.outline.enabled, true);
   assert.equal(defaults.outline.width, 240);
+  assert.equal(defaults.outline.maxLevel, 4);
   assert.equal(defaults.pageWidth.enabled, true);
   assert.equal(defaults.pageWidth.width, 960);
   assert.equal(defaults.typography.bodyFont, 'notion');
@@ -43,10 +44,27 @@ test('normalizeSettings provides clean defaults and migrates legacy flat drawio 
   assert.equal(clamped.imageViewer.enabled, false);
   assert.equal(clamped.pageWidth.width, 1800);
   assert.equal(clamped.outline.width, 180);
-  assert.equal(clamped.outline.maxLevel, 3);
+  assert.equal(clamped.outline.maxLevel, 4);
+  for (const level of [2, 4, 5, 6]) {
+    assert.equal(settingsLib.normalizeSettings({ outline: { maxLevel: level } }).outline.maxLevel, level);
+  }
   assert.equal(clamped.typography.bodyFont, 'notion');
   assert.equal(clamped.typography.codeFont, 'hack');
   assert.equal(clamped.typography.codeSize, 18);
+});
+
+test('legacy outline maxLevel 3 migrates to H1–H4 default while explicit modern 3 is preserved', () => {
+  // Old storage payloads have no schemaVersion and persisted the old H1–H3 default.
+  assert.equal(settingsLib.normalizeSettings({ outline: { maxLevel: 3 } }).outline.maxLevel, 4);
+  // An explicit H1–H2 choice must survive migration.
+  assert.equal(settingsLib.normalizeSettings({ outline: { maxLevel: 2 } }).outline.maxLevel, 2);
+
+  const modern = settingsLib.normalizeSettings({
+    schemaVersion: 2,
+    outline: { maxLevel: 3 },
+  });
+  assert.equal(modern.schemaVersion, 2);
+  assert.equal(modern.outline.maxLevel, 3);
 });
 
 test('buildHeadingTree nests H1/H2/H3 cleanly including skipped levels and maxLevel filtering', () => {
@@ -74,6 +92,30 @@ test('buildHeadingTree nests H1/H2/H3 cleanly including skipped levels and maxLe
   assert.equal(tree2.length, 2);
   assert.equal(tree2[0].children[0].children.length, 0);
   assert.equal(tree2[1].children.length, 0);
+});
+
+test('buildHeadingTree supports H4–H6 nesting and filters by configurable maxLevel', () => {
+  const flat = [
+    { id: '1', level: 1, text: 'L1' },
+    { id: '2', level: 2, text: 'L2' },
+    { id: '3', level: 3, text: 'L3' },
+    { id: '4', level: 4, text: 'L4' },
+    { id: '5', level: 5, text: 'L5' },
+    { id: '6', level: 6, text: 'L6' },
+  ];
+
+  const tree6 = parser.buildHeadingTree(flat, 6);
+  let node = tree6[0];
+  for (const expectedId of ['1', '2', '3', '4', '5', '6']) {
+    assert.equal(node.id, expectedId);
+    node = node.children[0];
+  }
+  assert.equal(node, undefined);
+
+  const tree4 = parser.buildHeadingTree(flat, 4);
+  const l4 = tree4[0].children[0].children[0].children[0];
+  assert.equal(l4.id, '4');
+  assert.equal(l4.children.length, 0);
 });
 
 test('filterHeadingTree preserves matching nodes and ancestor context', () => {
@@ -270,6 +312,38 @@ test('extractHeadingsFromRecordMap traverses v2/v3 blocks in DFS order and skips
   assert.ok(res.headings[2].ratio > res.headings[0].ratio);
   assert.equal(res.blockOrderMap['b-hidden-h2'], undefined);
   assert.equal(res.blockOrderMap['b-subpage-h1'], undefined);
+});
+
+test('extractHeadingsFromRecordMap recognizes Notion header_4 blocks and honors maxLevel 4–6', () => {
+  const rootId = '00000000-0000-0000-0000-000000000002';
+  const blocks = {
+    [rootId]: { id: rootId, type: 'page', content: ['b-h3', 'b-h4', 'b-h5', 'b-h6'] },
+    'b-h3': { id: 'b-h3', type: 'sub_sub_header', properties: { title: [['三级']] } },
+    'b-h4': { id: 'b-h4', type: 'header_4', properties: { title: [['四级标题']] } },
+    'b-h5': { id: 'b-h5', type: 'header_5', properties: { title: [['五级标题']] } },
+    'b-h6': { id: 'b-h6', type: 'header_6', properties: { title: [['六级标题']] } },
+  };
+
+  assert.deepEqual(
+    parser.extractHeadingsFromRecordMap(blocks, rootId, 3).headings.map((h) => [h.id, h.level]),
+    [['b-h3', 3]]
+  );
+  assert.deepEqual(
+    parser.extractHeadingsFromRecordMap(blocks, rootId, 4).headings.map((h) => [h.id, h.level]),
+    [
+      ['b-h3', 3],
+      ['b-h4', 4],
+    ]
+  );
+  assert.deepEqual(
+    parser.extractHeadingsFromRecordMap(blocks, rootId, 6).headings.map((h) => [h.id, h.level, h.text]),
+    [
+      ['b-h3', 3, '三级'],
+      ['b-h4', 4, '四级标题'],
+      ['b-h5', 5, '五级标题'],
+      ['b-h6', 6, '六级标题'],
+    ]
+  );
 });
 
 test('mergeOutlineHeadings preserves off-screen API headings while reflecting live DOM edits', () => {

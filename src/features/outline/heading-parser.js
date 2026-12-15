@@ -246,6 +246,13 @@
     sub_sub_header: 3,
   };
 
+  // Notion's H4+ blocks use `header_4` and follow the same naming pattern.
+  function headingLevelFromBlockType(type) {
+    if (HEADING_TYPE_LEVEL[type]) return HEADING_TYPE_LEVEL[type];
+    const m = typeof type === 'string' && /^header_([4-6])$/.exec(type);
+    return m ? Number(m[1]) : 0;
+  }
+
   /**
    * Traverse a Notion recordMap.block dictionary from rootPageId in exact document DFS order,
    * extracting all headings (even off-screen virtualized ones) plus a full blockOrderMap.
@@ -275,7 +282,7 @@
       blockOrderMap[block.id] = curIndex;
 
       if (!isRoot) {
-        const level = HEADING_TYPE_LEVEL[block.type] || 0;
+        const level = headingLevelFromBlockType(block.type);
         if (level >= 1 && level <= maxLevel) {
           const text = extractRichTextTitle(block.properties && block.properties.title);
           if (text) {

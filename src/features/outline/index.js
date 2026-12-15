@@ -2,7 +2,7 @@
  * NotionKit Feature Module: Sticky Right-Side Outline
  * - Always-visible, non-intrusive right sidebar TOC for Notion pages.
  * - Smart Push Layout: floats in blank right margin on wide pages, pushes content on full-width/medium screens.
- * - Scroll Spy active highlighting, collapsible H1/H2/H3 tree, on-demand search filter, drag-to-resize, Alt+Shift+O.
+ * - Scroll Spy active highlighting, collapsible H1–H6 tree (configurable depth), on-demand search filter, drag-to-resize, Alt+Shift+O.
  */
 (function initOutlineFeature(root) {
   'use strict';
@@ -41,6 +41,9 @@
       --text-h1: rgba(55, 53, 47, 0.72);
       --text-h2: rgba(55, 53, 47, 0.58);
       --text-h3: rgba(55, 53, 47, 0.46);
+      --text-h4: rgba(55, 53, 47, 0.42);
+      --text-h5: rgba(55, 53, 47, 0.38);
+      --text-h6: rgba(55, 53, 47, 0.34);
       --text-muted: rgba(55, 53, 47, 0.45);
       --scroll-thumb: rgba(55, 53, 47, 0.24);
       --scroll-thumb-hover: rgba(55, 53, 47, 0.42);
@@ -71,6 +74,9 @@
       --text-h1: rgba(255, 255, 255, 0.7);
       --text-h2: rgba(255, 255, 255, 0.55);
       --text-h3: rgba(255, 255, 255, 0.42);
+      --text-h4: rgba(255, 255, 255, 0.38);
+      --text-h5: rgba(255, 255, 255, 0.34);
+      --text-h6: rgba(255, 255, 255, 0.3);
       --text-muted: rgba(255, 255, 255, 0.42);
       --scroll-thumb: rgba(255, 255, 255, 0.24);
       --scroll-thumb-hover: rgba(255, 255, 255, 0.44);
@@ -293,6 +299,18 @@
       font-size: 12px;
       color: var(--text-h3);
     }
+    .nk-level-4 > .nk-node-row .nk-item-btn {
+      font-size: 12px;
+      color: var(--text-h4);
+    }
+    .nk-level-5 > .nk-node-row .nk-item-btn {
+      font-size: 11.5px;
+      color: var(--text-h5);
+    }
+    .nk-level-6 > .nk-node-row .nk-item-btn {
+      font-size: 11.5px;
+      color: var(--text-h6);
+    }
     .nk-node-row:hover .nk-item-btn {
       color: var(--text-strong);
     }
@@ -486,16 +504,16 @@
       if (el.classList.contains('notion-header-block')) return 1;
       if (el.classList.contains('notion-sub_header-block')) return 2;
       if (el.classList.contains('notion-sub_sub_header-block')) return 3;
+      if (el.classList.contains('notion-header_4-block')) return 4;
+      // Notion renders an H4 block as .notion-header_4-block wrapping an <h5> tag
+      if (el.closest && el.closest('.notion-header_4-block')) return 4;
 
-      const tag = el.tagName;
-      if (tag === 'H1') return 1;
-      if (tag === 'H2') return 2;
-      if (tag === 'H3') return 3;
-      if (tag === 'H4') return 3;
+      const tagMatch = /^H([1-6])$/.exec(el.tagName);
+      if (tagMatch) return Number(tagMatch[1]);
 
       const ariaLevel = Number(el.getAttribute('aria-level'));
-      if (ariaLevel >= 1 && ariaLevel <= 4) {
-        return Math.min(3, ariaLevel);
+      if (ariaLevel >= 1 && ariaLevel <= 6) {
+        return ariaLevel;
       }
       return 0;
     }
@@ -513,7 +531,7 @@
       if (!pageContent) return [];
 
       const rawNodes = pageContent.querySelectorAll(
-        '.notion-header-block, .notion-sub_header-block, .notion-sub_sub_header-block, h1, h2, h3, h4, [role="heading"]'
+        '.notion-header-block, .notion-sub_header-block, .notion-sub_sub_header-block, .notion-header_4-block, h1, h2, h3, h4, h5, h6, [role="heading"]'
       );
 
       const seenBlocks = new Set();

@@ -86,8 +86,11 @@
     },
     outlineMaxLevel: {
       options: [
-        { value: '3', label: 'H1 – H3' },
         { value: '2', label: 'H1 – H2' },
+        { value: '3', label: 'H1 – H3' },
+        { value: '4', label: 'H1 – H4' },
+        { value: '5', label: 'H1 – H5' },
+        { value: '6', label: 'H1 – H6' },
       ],
       get: (cfg) => String(cfg.outline.maxLevel),
       set: (cfg, val) => ({ ...cfg, outline: { ...cfg.outline, maxLevel: Number(val) } }),

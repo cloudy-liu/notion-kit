@@ -37,7 +37,7 @@
       enabled: true,
       defaultOpen: true,
       width: 240,
-      maxLevel: 3, // 2 | 3
+      maxLevel: 4, // 2..6
       hideNativeToc: true,
     }),
     pageWidth: Object.freeze({
@@ -55,6 +55,7 @@
   });
 
   const VALID_UIS = new Set(['kennedy', 'atlas', 'min', 'simple', 'sketch']);
+  const SETTINGS_SCHEMA_VERSION = 2;
   const VALID_LANGS = new Set(['auto', 'zh', 'en']);
   const VALID_BACKGROUNDS = new Set(['white', 'adaptive']);
   const VALID_BODY_FONTS = new Set(Object.keys(BODY_FONT_STACKS));
@@ -83,9 +84,11 @@
     };
   }
 
-  function normalizeOutlineSettings(raw) {
+  function normalizeOutlineSettings(raw, { legacy = false } = {}) {
     const src = raw && typeof raw === 'object' ? raw : {};
-    const maxLevel = Number(src.maxLevel);
+    const rawLevel = Number(src.maxLevel);
+    // Legacy installs persisted the old H1–H3 default explicitly; lift it to H1–H4.
+    const maxLevel = legacy && rawLevel === 3 ? DEFAULT_SETTINGS.outline.maxLevel : rawLevel;
     return {
       enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_SETTINGS.outline.enabled,
       defaultOpen:
@@ -93,7 +96,7 @@
           ? src.defaultOpen
           : DEFAULT_SETTINGS.outline.defaultOpen,
       width: clampInt(src.width, 180, 380, DEFAULT_SETTINGS.outline.width),
-      maxLevel: maxLevel === 2 || maxLevel === 3 ? maxLevel : DEFAULT_SETTINGS.outline.maxLevel,
+      maxLevel: [2, 3, 4, 5, 6].includes(maxLevel) ? maxLevel : DEFAULT_SETTINGS.outline.maxLevel,
       hideNativeToc:
         typeof src.hideNativeToc === 'boolean'
           ? src.hideNativeToc
@@ -138,9 +141,11 @@
 
   function normalizeSettings(raw) {
     const input = raw && typeof raw === 'object' ? raw : {};
+    const legacy = !(Number(input.schemaVersion) >= SETTINGS_SCHEMA_VERSION);
     return {
+      schemaVersion: SETTINGS_SCHEMA_VERSION,
       drawio: normalizeDrawioSettings(input.drawio, input),
-      outline: normalizeOutlineSettings(input.outline),
+      outline: normalizeOutlineSettings(input.outline, { legacy }),
       pageWidth: normalizePageWidthSettings(input.pageWidth),
       imageViewer: normalizeImageViewerSettings(input.imageViewer),
       typography: normalizeTypographySettings(input.typography),
