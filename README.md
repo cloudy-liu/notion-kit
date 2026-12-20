@@ -20,7 +20,7 @@
 
 ### Sticky Outline & Custom Page Width
 
-Always-visible right-side TOC (works across Notion's virtualized long pages, smooth `ease-out` jump, auto-hides native TOC) paired with global comfortable page widths (`760 / 960 / 1120 / 1360px`) and native Light/Dark sync.
+Always-visible right-side TOC with a **4-level heading tree by default (H1–H4, configurable up to H1–H6)**: collapsible branches, search filter, drag-to-resize, scroll-spy tracking, and smooth `ease-out` jumps across Notion's virtualized long pages — auto-hides the native TOC. Pairs with global page widths (`760 / 960 / 1120 / 1360px` presets, fine-tunable `680–1800px`) and native Light/Dark sync.
 
 <img src="./docs/screenshots/hero-outline-width.png" alt="Light Mode: Sticky Outline and Custom Width" />
 
@@ -34,7 +34,7 @@ Always-visible right-side TOC (works across Notion's virtualized long pages, smo
 
 ### Enhanced Image Lightbox
 
-Double-click any image to inspect smoothly: **click dark backdrop or `Esc` to close**, cursor-centered **wheel zoom (`25%–500%`)**, **drag to pan**, zero zoom-loop, and one-click **Edit Draw.io** handoff.
+Double-click any image to inspect smoothly: **click dark backdrop or `Esc` to close**, cursor-centered **wheel zoom (`25%–500%`)**, **drag to pan**, **Fit / 1:1** toolbar actions, zero zoom-loop, and one-click **Edit Draw.io** handoff.
 
 <img src="./docs/screenshots/image-lightbox.png" alt="Enhanced Image Lightbox" />
 
@@ -42,7 +42,7 @@ Double-click any image to inspect smoothly: **click dark backdrop or `Esc` to cl
 
 ### Full Draw.io Studio
 
-Hover **`Edit`** on any `.drawio.svg` diagram (or click from Lightbox) to launch full `embed.diagrams.net` with wheel vertical scrolling, `Ctrl + Wheel` zoom, and responsive white-background in-place save (`block_page_width: true`).
+Hover **`Edit`** on any `.drawio.svg` diagram (or click from Lightbox) to launch full `embed.diagrams.net` with wheel vertical scrolling, `Ctrl + Wheel` zoom, and responsive in-place save (`block_page_width: true`). Pick the editor UI (`Kennedy / Simple / Atlas / Min / Sketch`), language, and white or adaptive export background under **More settings**; `Alt + Shift + D` or the popup footer's draggable blank diagram creates a new one.
 
 <img src="./docs/screenshots/drawio-editor.png" alt="Full Draw.io Studio Modal" />
 
@@ -50,7 +50,7 @@ Hover **`Edit`** on any `.drawio.svg` diagram (or click from Lightbox) to launch
 
 ### Modular Popup & Shortcuts
 
-Every module toggles independently. Body font, code font, and code size remain untouched by default.
+Every module toggles independently. Body font, code font, and code size remain untouched by default; **More settings** also expose outline depth (`H1–H2` through `H1–H6`, default `H1–H4`), outline width, native-TOC hiding, and Draw.io UI / background / language.
 
 <table>
   <tr>
@@ -66,8 +66,9 @@ Every module toggles independently. Body font, code font, and code size remain u
 | Resize Outline | Drag Outline left border |
 | Inspect Image | Double-click any image |
 | Close Lightbox | Click backdrop or `Esc` |
+| Zoom Image | Wheel, or `+` / `-` (`0` Fit, `1` 1:1) |
 | Edit Draw.io | Hover `Edit` or press `E` in Lightbox |
-| New Draw.io | `Alt + Shift + D` |
+| New Draw.io | `Alt + Shift + D` or drag blank diagram from popup |
 
 </td>
   </tr>
