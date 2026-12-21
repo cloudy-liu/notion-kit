@@ -7,6 +7,7 @@
 
   const DEFAULT_DRAWIO = Object.freeze({
     enabled: true,
+    preload: true,
     ui: 'kennedy',
     lang: 'zh',
     background: 'white',
@@ -22,6 +23,7 @@
     const borderNum = Number(input.border);
     return {
       enabled: typeof input.enabled === 'boolean' ? input.enabled : DEFAULT_DRAWIO.enabled,
+      preload: typeof input.preload === 'boolean' ? input.preload : DEFAULT_DRAWIO.preload,
       ui: VALID_UIS.has(input.ui) ? input.ui : DEFAULT_DRAWIO.ui,
       lang: VALID_LANGS.has(input.lang) ? input.lang : DEFAULT_DRAWIO.lang,
       background: VALID_BACKGROUNDS.has(input.background)
@@ -32,6 +34,11 @@
           ? Math.round(borderNum)
           : DEFAULT_DRAWIO.border,
     };
+  }
+
+  function getEditorInstanceKey(settings) {
+    const cfg = normalizeDrawioConfig(settings);
+    return `${cfg.ui}|${cfg.lang}|${cfg.background}`;
   }
 
   function buildEditorUrl(settings) {
@@ -332,6 +339,7 @@
   const api = {
     DEFAULT_DRAWIO,
     normalizeDrawioConfig,
+    getEditorInstanceKey,
     buildEditorUrl,
     extractFilenameFromUrl,
     isDrawioSvgFilename,

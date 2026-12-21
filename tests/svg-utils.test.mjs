@@ -138,6 +138,22 @@ test('buildEditorUrl uses full diagrams.net embed mode instead of embedInline', 
   assert.ok(!url.includes('embedInline=1'));
 });
 
+test('normalizeDrawioConfig defaults preload=true and getEditorInstanceKey tracks iframe-affecting fields', () => {
+  assert.equal(svgUtils.normalizeDrawioConfig({}).preload, true);
+  assert.equal(svgUtils.normalizeDrawioConfig({ preload: false }).preload, false);
+
+  const keyA = svgUtils.getEditorInstanceKey({ ui: 'kennedy', lang: 'zh', background: 'white', border: 16, preload: true });
+  const keySame = svgUtils.getEditorInstanceKey({ ui: 'kennedy', lang: 'zh', background: 'white', border: 40, preload: false });
+  const keyDiffUi = svgUtils.getEditorInstanceKey({ ui: 'simple', lang: 'zh', background: 'white' });
+  const keyDiffLang = svgUtils.getEditorInstanceKey({ ui: 'kennedy', lang: 'en', background: 'white' });
+  const keyDiffBg = svgUtils.getEditorInstanceKey({ ui: 'kennedy', lang: 'zh', background: 'adaptive' });
+
+  assert.equal(keyA, keySame);
+  assert.notEqual(keyA, keyDiffUi);
+  assert.notEqual(keyA, keyDiffLang);
+  assert.notEqual(keyA, keyDiffBg);
+});
+
 test('buildImageFormatArgs uses responsive page width for wide diagrams and natural width for compact ones', () => {
   const wide = notionApi.buildImageFormatArgs({
     url: 'https://s3.example/wide.drawio.svg',

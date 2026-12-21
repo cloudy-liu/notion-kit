@@ -31,12 +31,14 @@
   const outlineHideNative = document.getElementById('outlineHideNative');
   const imageViewerEnabled = document.getElementById('imageViewerEnabled');
   const drawioEnabled = document.getElementById('drawioEnabled');
+  const drawioPreload = document.getElementById('drawioPreload');
   const rowHideNative = document.getElementById('rowHideNative');
   const rowOutlineLevel = document.getElementById('rowOutlineLevel');
   const rowOutlineWidth = document.getElementById('rowOutlineWidth');
   const rowDrawioUi = document.getElementById('rowDrawioUi');
   const rowDrawioBg = document.getElementById('rowDrawioBg');
   const rowDrawioLang = document.getElementById('rowDrawioLang');
+  const rowDrawioPreload = document.getElementById('rowDrawioPreload');
   const dragLink = document.getElementById('dragTemplateLink');
 
   // Collapsible More Settings
@@ -175,11 +177,12 @@
     outlineHideNative.checked = cfg.outline.hideNativeToc;
     imageViewerEnabled.checked = cfg.imageViewer.enabled;
     drawioEnabled.checked = cfg.drawio.enabled;
+    drawioPreload.checked = cfg.drawio.preload;
 
     for (const row of [rowHideNative, rowOutlineLevel, rowOutlineWidth]) {
       row.classList.toggle('is-disabled', !cfg.outline.enabled);
     }
-    for (const row of [rowDrawioUi, rowDrawioBg, rowDrawioLang]) {
+    for (const row of [rowDrawioUi, rowDrawioBg, rowDrawioLang, rowDrawioPreload]) {
       row.classList.toggle('is-disabled', !cfg.drawio.enabled);
     }
 
@@ -342,6 +345,10 @@
 
   drawioEnabled.addEventListener('change', () => {
     persist({ ...current, drawio: { ...current.drawio, enabled: drawioEnabled.checked } });
+  });
+
+  drawioPreload.addEventListener('change', () => {
+    persist({ ...current, drawio: { ...current.drawio, preload: drawioPreload.checked } });
   });
 
   for (const row of pickerRows) {

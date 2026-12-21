@@ -11,6 +11,7 @@ const imageViewer = require('../src/features/image-viewer/index.js');
 test('normalizeSettings provides clean defaults and migrates legacy flat drawio keys', () => {
   const defaults = settingsLib.normalizeSettings();
   assert.equal(defaults.drawio.enabled, true);
+  assert.equal(defaults.drawio.preload, true);
   assert.equal(defaults.drawio.ui, 'kennedy');
   assert.equal(defaults.imageViewer.enabled, true);
   assert.equal(defaults.outline.enabled, true);
@@ -33,6 +34,11 @@ test('normalizeSettings provides clean defaults and migrates legacy flat drawio 
   assert.equal(migrated.drawio.lang, 'en');
   assert.equal(migrated.drawio.background, 'adaptive');
   assert.equal(migrated.drawio.border, 24);
+  assert.equal(migrated.drawio.preload, true);
+  assert.equal(
+    settingsLib.normalizeSettings({ drawio: { preload: false } }).drawio.preload,
+    false
+  );
 
   // Clamping out-of-range values
   const clamped = settingsLib.normalizeSettings({
