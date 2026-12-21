@@ -42,7 +42,7 @@ Double-click any image to inspect smoothly: **click dark backdrop or `Esc` to cl
 
 ### Full Draw.io Studio
 
-Hover **`Edit`** on any `.drawio.svg` diagram (or click from Lightbox) to launch full `embed.diagrams.net` with wheel vertical scrolling, `Ctrl + Wheel` zoom, and responsive in-place save (`block_page_width: true`). Pick the editor UI (`Kennedy / Simple / Atlas / Min / Sketch`), language, and white or adaptive export background under **More settings**; `Alt + Shift + D` or the popup footer's draggable blank diagram creates a new one.
+Hover **`Edit`** on any `.drawio.svg` diagram (or click from Lightbox) to launch full `embed.diagrams.net` with wheel vertical scrolling, `Ctrl + Wheel` zoom, and responsive in-place save (`block_page_width: true`). **Background prewarming & dormant keep-alive** (enabled by default) silently warms the editor while Notion is idle, fetches SVG bytes in parallel on open, and reuses the hidden iframe across edits so subsequent diagrams open almost instantly — with staged progress and timeout reload fallback. Pick the editor UI (`Kennedy / Simple / Atlas / Min / Sketch`), language, white/adaptive export background, or toggle prewarming under **More settings**; `Alt + Shift + D` or the popup footer's draggable blank diagram creates a new one.
 
 <img src="./docs/screenshots/drawio-editor.png" alt="Full Draw.io Studio Modal" />
 
@@ -50,7 +50,7 @@ Hover **`Edit`** on any `.drawio.svg` diagram (or click from Lightbox) to launch
 
 ### Modular Popup & Shortcuts
 
-Every module toggles independently. Body font, code font, and code size remain untouched by default; **More settings** also expose outline depth (`H1–H2` through `H1–H6`, default `H1–H4`), outline width, native-TOC hiding, and Draw.io UI / background / language.
+Every module toggles independently. Body font, code font, and code size remain untouched by default; **More settings** also expose outline depth (`H1–H2` through `H1–H6`, default `H1–H4`), outline width, native-TOC hiding, and Draw.io UI / background / language / background prewarming.
 
 <table>
   <tr>
