@@ -28,6 +28,7 @@
   const DEFAULT_SETTINGS = Object.freeze({
     drawio: Object.freeze({
       enabled: true,
+      preload: true,
       ui: 'kennedy',
       lang: 'zh',
       background: 'white', // 'white' | 'adaptive'
@@ -75,8 +76,10 @@
     const ui = pick('ui');
     const lang = pick('lang');
     const bg = pick('background');
+    const preload = pick('preload');
     return {
       enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_SETTINGS.drawio.enabled,
+      preload: typeof preload === 'boolean' ? preload : DEFAULT_SETTINGS.drawio.preload,
       ui: VALID_UIS.has(ui) ? ui : DEFAULT_SETTINGS.drawio.ui,
       lang: VALID_LANGS.has(lang) ? lang : DEFAULT_SETTINGS.drawio.lang,
       background: VALID_BACKGROUNDS.has(bg) ? bg : DEFAULT_SETTINGS.drawio.background,

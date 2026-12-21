@@ -13,20 +13,75 @@
   const modal = root.NotionKitDrawioModal;
 
   const DOUBLE_CLICK_WINDOW_MS = 340;
+  const PREWARM_DELAY_MS = 2500;
 
   function createDrawioFeature(initialConfig, { isImageViewerEnabled } = {}) {
     const editable = dom.isEditableNotionHost(window.location.hostname);
+    const isTopFrame = (() => {
+      try {
+        return window === window.top;
+      } catch {
+        return false;
+      }
+    })();
     let config = svgUtils.normalizeDrawioConfig(initialConfig);
     let lastActiveEditable = null;
     let pendingSingleClick = null;
     let replayingClick = false;
-    let openingEditor = false;
     let hoverRaf = 0;
+    let prewarmTimer = null;
+    let prewarmIdleId = null;
     const knownDrawioBlocks = new Map(); // blockId -> { filename, spaceId, rawSource, prefetchedSvg }
     const probedBlockIds = new Set();
 
     function isActive() {
       return editable && config.enabled;
+    }
+
+    function cancelScheduledPrewarm() {
+      if (prewarmTimer) {
+        clearTimeout(prewarmTimer);
+        prewarmTimer = null;
+      }
+      if (prewarmIdleId !== null && typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(prewarmIdleId);
+        prewarmIdleId = null;
+      }
+    }
+
+    function triggerPrewarmNow() {
+      if (!isActive() || !config.preload || !isTopFrame) return;
+      cancelScheduledPrewarm();
+      if (typeof modal.prewarm === 'function') {
+        modal.prewarm(config);
+      }
+    }
+
+    function schedulePrewarm() {
+      cancelScheduledPrewarm();
+      if (!isActive() || !config.preload || !isTopFrame) return;
+      if (typeof modal.preconnect === 'function') {
+        modal.preconnect();
+      }
+      if (typeof modal.getWarmState === 'function' && modal.getWarmState() !== 'none') {
+        return;
+      }
+      prewarmTimer = setTimeout(() => {
+        prewarmTimer = null;
+        if (!isActive() || !config.preload || modal.isOpen()) return;
+        const run = () => {
+          prewarmIdleId = null;
+          if (!isActive() || !config.preload || modal.isOpen()) return;
+          if (typeof modal.prewarm === 'function') {
+            modal.prewarm(config);
+          }
+        };
+        if (typeof requestIdleCallback === 'function') {
+          prewarmIdleId = requestIdleCallback(run, { timeout: 4000 });
+        } else {
+          run();
+        }
+      }, PREWARM_DELAY_MS);
     }
 
     function viewerHandlesDblClick() {
@@ -74,6 +129,7 @@
           rawSource: result.rawSource || '',
           prefetchedSvg: result.prefetchedSvg || '',
         });
+        triggerPrewarmNow();
       }
       return result || { isDrawio: false };
     }
@@ -370,7 +426,7 @@
     })();
 
     async function openEditorForImage(rawImg, preResolved) {
-      if (!isActive() || modal.isOpen() || openingEditor) return;
+      if (!isActive() || modal.isOpen()) return;
       const fromOverlay = dom.isInsideOverlay(rawImg);
       const img = fromOverlay ? resolveUnderlyingPageImage(rawImg) : rawImg;
       if (!img) return;
@@ -394,36 +450,27 @@
         dismissNotionOverlay();
       }
 
-      openingEditor = true;
+      cancelScheduledPrewarm();
       hoverPill.hide();
-      const prevCursor = img.style.cursor;
-      img.style.cursor = 'wait';
 
-      let resolved;
-      try {
-        if (hint.prefetchedSvg && meta.spaceId) {
-          resolved = {
-            svgSource: hint.prefetchedSvg,
-            blockId: meta.blockId,
-            spaceId: meta.spaceId,
-            userId: meta.userId,
-            filename: meta.filename,
-          };
-        } else {
-          resolved = await notionApi.resolveAndFetchDiagram(meta);
-        }
-      } catch (err) {
-        openingEditor = false;
-        img.style.cursor = prevCursor;
-        alert(`无法读取该图表源文件：${err && err.message ? err.message : String(err)}`);
-        return;
-      }
-      openingEditor = false;
-      img.style.cursor = prevCursor;
+      let resolved = {
+        blockId: meta.blockId,
+        spaceId: meta.spaceId,
+        userId: meta.userId,
+        filename: meta.filename,
+      };
+      const hasPrefetched = Boolean(hint.prefetchedSvg && meta.spaceId);
+      const svgSourcePromise = hasPrefetched
+        ? null
+        : notionApi.resolveAndFetchDiagram(meta).then((res) => {
+            resolved = res;
+            return res;
+          });
 
       modal.open({
         filename: resolved.filename,
-        svgSource: resolved.svgSource,
+        svgSource: hasPrefetched ? hint.prefetchedSvg : undefined,
+        svgSourcePromise,
         settings: config,
         onSave: async ({ svgText, dataUri, width, height }) => {
           img.dataset.nkPreview = 'true';
@@ -585,6 +632,7 @@
           const img = findDrawioImageAtPoint(x, y, target, { allowOverlay: false });
           if (img) {
             hoverPill.show(img);
+            triggerPrewarmNow();
           } else {
             hoverPill.scheduleHide();
             // Passively probe opaque-URL Notion image blocks on hover so non-.drawio.svg CDN URLs get recognized too
@@ -659,7 +707,7 @@
       'dblclick',
       (evt) => {
         if (!isActive() || viewerHandlesDblClick()) return;
-        if (modal.isOpen() || openingEditor) {
+        if (modal.isOpen()) {
           if (!dom.isOwnUiNode(evt.target)) {
             evt.preventDefault();
             evt.stopPropagation();
@@ -694,12 +742,22 @@
       true
     );
 
+    schedulePrewarm();
+
     return {
       updateSettings(nextDrawioConfig) {
         config = svgUtils.normalizeDrawioConfig(nextDrawioConfig);
+        if (typeof modal.syncSettings === 'function') {
+          modal.syncSettings(config);
+        }
         if (!config.enabled) {
           hoverPill.hide();
           clearPendingSingleClick();
+          cancelScheduledPrewarm();
+        } else if (config.preload) {
+          schedulePrewarm();
+        } else {
+          cancelScheduledPrewarm();
         }
       },
       probeDrawioImage,
