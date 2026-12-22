@@ -42,7 +42,7 @@
 
 ### 完整版 Draw.io 编辑器
 
-悬停图表点左上角 **「编辑」**（或在看图预览点 **「编辑 Draw.io」**）打开完整 `embed.diagrams.net`：普通滚轮上下滑动、`Ctrl + 滚轮` 缩放，原地写回 SVG（`block_page_width: true`，桌面端 / 手机端零插件正常看）。默认开启 **后台静默预热与隐藏保活复用**：打开 Notion 后空闲时静默预热编辑器，点击编辑并行拉取 SVG 并复用已初始化实例，二次打开几乎秒开，同时提供分阶段加载进度与超时一键重载。**更多设置**可选编辑器界面（`Kennedy / Simple / Atlas / Min / Sketch`）、编辑器语言、纯白 / 自适应导出背景及是否开启后台预热；`Alt + Shift + D` 或把弹窗底部的空白图表拖进页面即可新建图表。
+悬停图表点右上角 **「编辑」**（或在看图预览点 **「编辑 Draw.io」**）打开完整 `embed.diagrams.net`：普通滚轮上下滑动、`Ctrl + 滚轮` 缩放，原地写回 SVG（`block_page_width: true`，桌面端 / 手机端零插件正常看）。默认开启 **后台静默预热与隐藏保活复用**：打开 Notion 后空闲时静默预热编辑器，点击编辑并行拉取 SVG 并复用已初始化实例，二次打开几乎秒开，同时提供分阶段加载进度与超时一键重载。**更多设置**可选编辑器界面（`Kennedy / Simple / Atlas / Min / Sketch`）、编辑器语言、纯白 / 自适应导出背景及是否开启后台预热；`Alt + Shift + D` 或把弹窗底部的空白图表拖进页面即可新建图表。
 
 <img src="./docs/screenshots/drawio-editor.png" alt="完整版 Draw.io 编辑器" />
 

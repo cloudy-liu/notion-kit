@@ -1,7 +1,7 @@
 /**
  * NotionKit Feature Module: Sticky Right-Side Outline
  * - Always-visible, non-intrusive right sidebar TOC for Notion pages.
- * - Smart Push Layout: floats in blank right margin on wide pages, pushes content on full-width/medium screens.
+ * - Centered Push Layout: shrinks the page scroller while open so content stays visually centered between the left sidebar and right Outline.
  * - Scroll Spy active highlighting, collapsible H1–H6 tree (configurable depth), on-demand search filter, drag-to-resize, Alt+Shift+O.
  */
 (function initOutlineFeature(root) {
@@ -976,13 +976,6 @@
       ensureMounted();
       panel.style.width = `${config.width}px`;
 
-      const pageContent = dom.findPageContent();
-      // Measure content right edge without our own push padding distorting the check
-      const currentlyPushed = docEl.classList.contains('nk-outline-push');
-      const currentPushVal = currentlyPushed ? parseFloat(docEl.style.getPropertyValue('--nk-outline-push')) || 0 : 0;
-      const contentRect = pageContent ? pageContent.getBoundingClientRect() : null;
-      const unpushedRight = contentRect ? contentRect.right + (currentlyPushed ? currentPushVal / 2 : 0) : null;
-
       const frame = dom.findNotionFrame();
       const frameRect = frame ? frame.getBoundingClientRect() : null;
       const effectiveRightEdge =
@@ -992,7 +985,6 @@
 
       const layout = parser.computeOutlineLayout({
         viewportWidth: effectiveRightEdge,
-        contentRight: unpushedRight,
         outlineWidth: config.width,
         isOpen,
         hasHeadings: headings.length > 0,

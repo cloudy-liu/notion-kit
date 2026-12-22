@@ -98,11 +98,11 @@
 
   /**
    * Decide whether the Outline should be hidden, collapsed to a slim tab,
-   * floating in unused right whitespace, or pushing the scrollable content left.
+   * or expanded in push mode (keeping main content centered between the left
+   * Notion sidebar and the right Outline across all screen widths).
    */
   function computeOutlineLayout({
     viewportWidth,
-    contentRight,
     outlineWidth = 240,
     isOpen = true,
     hasHeadings = true,
@@ -119,15 +119,6 @@
       return { mode: 'collapsed', pushPx: 0 };
     }
 
-    const neededRightSpace = outlineWidth + 28;
-    const rightGap =
-      Number.isFinite(viewportWidth) && Number.isFinite(contentRight)
-        ? viewportWidth - contentRight
-        : neededRightSpace;
-
-    if (rightGap >= neededRightSpace) {
-      return { mode: 'float', pushPx: 0 };
-    }
     return { mode: 'push', pushPx: outlineWidth + 24 };
   }
 

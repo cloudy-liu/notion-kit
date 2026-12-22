@@ -14,6 +14,45 @@
 
   const DOUBLE_CLICK_WINDOW_MS = 340;
   const PREWARM_DELAY_MS = 2500;
+  const PILL_INSET_PX = 8;
+  const PILL_TOOLBAR_GAP_PX = 6;
+
+  function computeHoverPillPosition({
+    imgRect,
+    boundsRect,
+    minTop,
+    pillWidth,
+    pillHeight,
+    toolbarRect = null,
+    inset = PILL_INSET_PX,
+    gap = PILL_TOOLBAR_GAP_PX,
+  }) {
+    const width = pillWidth > 0 ? pillWidth : 64;
+    const height = pillHeight > 0 ? pillHeight : 28;
+    let desiredLeft;
+    let desiredTop;
+
+    if (toolbarRect && toolbarRect.width > 0 && toolbarRect.height > 0) {
+      const leftOfToolbar = toolbarRect.left - width - gap;
+      if (leftOfToolbar >= imgRect.left + inset) {
+        desiredLeft = leftOfToolbar - boundsRect.left;
+        desiredTop = toolbarRect.top - boundsRect.top + (toolbarRect.height - height) / 2;
+      } else {
+        desiredLeft = toolbarRect.right - boundsRect.left - width;
+        desiredTop = toolbarRect.bottom - boundsRect.top + gap;
+      }
+    } else {
+      desiredLeft = imgRect.right - boundsRect.left - width - inset;
+      desiredTop = imgRect.top - boundsRect.top + inset;
+    }
+
+    const maxLeft = Math.max(inset, boundsRect.width - width - inset);
+    const maxTop = Math.max(minTop, boundsRect.height - height - inset);
+    return {
+      left: Math.round(Math.max(inset, Math.min(desiredLeft, maxLeft))),
+      top: Math.round(Math.max(minTop, Math.min(desiredTop, maxTop))),
+    };
+  }
 
   function createDrawioFeature(initialConfig, { isImageViewerEnabled } = {}) {
     const editable = dom.isEditableNotionHost(window.location.hostname);
@@ -262,11 +301,91 @@
       window.dispatchEvent(esc);
     }
 
+    function findNativeToolbarRect(img, imgRect) {
+      if (!img || !img.closest) return null;
+      const block = img.closest('.notion-image-block, [data-block-id]');
+      if (!block) return null;
+
+      const candidates = block.querySelectorAll('[role="button"], button');
+      const matched = [];
+      for (const el of candidates) {
+        if (dom.isOwnUiNode(el) || el.contains(img)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width < 16 || r.height < 16 || r.width > 120 || r.height > 44) continue;
+        if (r.top < imgRect.top - 40 || r.bottom > imgRect.top + 72) continue;
+        if (r.right < imgRect.left + imgRect.width * 0.35 || r.right > imgRect.right + 40) continue;
+        try {
+          const style = getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') continue;
+        } catch {
+          continue;
+        }
+        matched.push({ el, rect: r });
+      }
+      if (matched.length === 0) return null;
+
+      let minLeft = Infinity;
+      let minTop = Infinity;
+      let maxRight = -Infinity;
+      let maxBottom = -Infinity;
+      for (const item of matched) {
+        if (item.rect.left < minLeft) minLeft = item.rect.left;
+        if (item.rect.top < minTop) minTop = item.rect.top;
+        if (item.rect.right > maxRight) maxRight = item.rect.right;
+        if (item.rect.bottom > maxBottom) maxBottom = item.rect.bottom;
+      }
+
+      let wrapperRect = null;
+      let cur = matched[0].el.parentElement;
+      while (cur && cur !== block) {
+        let containsAll = true;
+        for (const item of matched) {
+          if (!cur.contains(item.el)) {
+            containsAll = false;
+            break;
+          }
+        }
+        if (containsAll) {
+          const cr = cur.getBoundingClientRect();
+          if (
+            cr.height > 0 &&
+            cr.height <= 48 &&
+            cr.width >= maxRight - minLeft &&
+            cr.width < imgRect.width - 12
+          ) {
+            wrapperRect = cr;
+          } else if (wrapperRect) {
+            break;
+          }
+        }
+        cur = cur.parentElement;
+      }
+
+      if (wrapperRect) {
+        return {
+          left: wrapperRect.left,
+          top: wrapperRect.top,
+          right: wrapperRect.right,
+          bottom: wrapperRect.bottom,
+          width: wrapperRect.width,
+          height: wrapperRect.height,
+        };
+      }
+
+      const pad = 4;
+      const left = minLeft - pad;
+      const top = minTop - pad;
+      const right = maxRight + pad;
+      const bottom = maxBottom + pad;
+      return { left, top, right, bottom, width: right - left, height: bottom - top };
+    }
+
     const hoverPill = (() => {
       let host = null;
       let btn = null;
       let currentImg = null;
       let hideTimer = null;
+      let repositionTimer = null;
 
       function ensureMounted() {
         const frame = dom.findNotionFrame();
@@ -306,8 +425,8 @@
                 display: none;
                 align-items: center;
                 gap: 5px;
-                height: 26px;
-                padding: 0 8px;
+                height: 28px;
+                padding: 0 9px;
                 border: 0;
                 border-radius: 6px;
                 background: rgba(255, 255, 255, 0.94);
@@ -361,7 +480,14 @@
         ensureMounted();
       }
 
-      function positionFor(img) {
+      function clearRepositionTimer() {
+        if (repositionTimer) {
+          clearTimeout(repositionTimer);
+          repositionTimer = null;
+        }
+      }
+
+      function positionFor(img, { allowDeferredRetry = true } = {}) {
         if (!btn || !host || !img || !document.body.contains(img)) {
           hide();
           return;
@@ -377,24 +503,45 @@
         const boundsRect = parentEl
           ? parentEl.getBoundingClientRect()
           : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
-        let minTop = 8;
+        let minTop = PILL_INSET_PX;
         if (parentEl) {
           const tb = parentEl.querySelector('.notion-topbar');
           if (tb) {
-            minTop = Math.max(8, Math.round(tb.getBoundingClientRect().bottom - boundsRect.top + 8));
+            minTop = Math.max(
+              PILL_INSET_PX,
+              Math.round(tb.getBoundingClientRect().bottom - boundsRect.top + PILL_INSET_PX)
+            );
           }
         } else {
           minTop = 52;
         }
-        const relLeft = rect.left - boundsRect.left + 8;
-        const relTop = rect.top - boundsRect.top + 8;
-        const maxLeft = Math.max(8, boundsRect.width - 96);
-        const maxTop = Math.max(minTop, boundsRect.height - 36);
-        const left = Math.max(8, Math.min(relLeft, maxLeft));
-        const top = Math.max(minTop, Math.min(relTop, maxTop));
-        btn.style.left = `${Math.round(left)}px`;
-        btn.style.top = `${Math.round(top)}px`;
+
         btn.style.display = 'inline-flex';
+        const pillRect = btn.getBoundingClientRect();
+        const pillWidth = pillRect.width || btn.offsetWidth || 64;
+        const pillHeight = pillRect.height || btn.offsetHeight || 28;
+        const toolbarRect = findNativeToolbarRect(img, rect);
+        const { left, top } = computeHoverPillPosition({
+          imgRect: rect,
+          boundsRect,
+          minTop,
+          pillWidth,
+          pillHeight,
+          toolbarRect,
+        });
+        btn.style.left = `${left}px`;
+        btn.style.top = `${top}px`;
+
+        if (toolbarRect) {
+          clearRepositionTimer();
+        } else if (allowDeferredRetry && !repositionTimer) {
+          repositionTimer = setTimeout(() => {
+            repositionTimer = null;
+            if (currentImg === img) {
+              positionFor(img, { allowDeferredRetry: false });
+            }
+          }, 80);
+        }
       }
 
       function show(img) {
@@ -404,8 +551,31 @@
           clearTimeout(hideTimer);
           hideTimer = null;
         }
+        const changed = currentImg !== img;
         currentImg = img;
+        if (changed) clearRepositionTimer();
         positionFor(img);
+      }
+
+      function isPointWithinCurrentImage(clientX, clientY) {
+        if (!currentImg || !document.body.contains(currentImg)) return false;
+        if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return false;
+        const rect = currentImg.getBoundingClientRect();
+        return (
+          clientX >= rect.left - 4 &&
+          clientX <= rect.right + 4 &&
+          clientY >= rect.top - 4 &&
+          clientY <= rect.bottom + 4
+        );
+      }
+
+      function keepVisible() {
+        if (!currentImg || !isActive() || modal.isOpen()) return;
+        if (hideTimer) {
+          clearTimeout(hideTimer);
+          hideTimer = null;
+        }
+        positionFor(currentImg, { allowDeferredRetry: false });
       }
 
       function scheduleHide() {
@@ -418,11 +588,12 @@
           clearTimeout(hideTimer);
           hideTimer = null;
         }
+        clearRepositionTimer();
         currentImg = null;
         if (btn) btn.style.display = 'none';
       }
 
-      return { show, scheduleHide, hide };
+      return { show, keepVisible, isPointWithinCurrentImage, scheduleHide, hide };
     })();
 
     async function openEditorForImage(rawImg, preResolved) {
@@ -633,6 +804,8 @@
           if (img) {
             hoverPill.show(img);
             triggerPrewarmNow();
+          } else if (hoverPill.isPointWithinCurrentImage(x, y)) {
+            hoverPill.keepVisible();
           } else {
             hoverPill.scheduleHide();
             // Passively probe opaque-URL Notion image blocks on hover so non-.drawio.svg CDN URLs get recognized too
@@ -778,5 +951,5 @@
     };
   }
 
-  root.NotionKitDrawioFeature = { create: createDrawioFeature };
+  root.NotionKitDrawioFeature = { create: createDrawioFeature, computeHoverPillPosition };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

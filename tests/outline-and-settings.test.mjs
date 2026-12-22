@@ -163,12 +163,11 @@ test('computeActiveHeadingId selects last heading above threshold or first when 
   assert.equal(parser.computeActiveHeadingId([], 120), null);
 });
 
-test('computeOutlineLayout picks hidden, collapsed, float, or push accurately', () => {
+test('computeOutlineLayout picks hidden, collapsed, or push accurately', () => {
   // No headings -> hidden
   assert.deepEqual(
     parser.computeOutlineLayout({
       viewportWidth: 1600,
-      contentRight: 1100,
       outlineWidth: 240,
       isOpen: true,
       hasHeadings: false,
@@ -176,23 +175,10 @@ test('computeOutlineLayout picks hidden, collapsed, float, or push accurately', 
     { mode: 'hidden', pushPx: 0 }
   );
 
-  // Plenty of blank right margin -> float without pushing
+  // Wide viewport still pushes so main content stays centered between left sidebar and right outline
   assert.deepEqual(
     parser.computeOutlineLayout({
-      viewportWidth: 1600,
-      contentRight: 1180,
-      outlineWidth: 240,
-      isOpen: true,
-      hasHeadings: true,
-    }),
-    { mode: 'float', pushPx: 0 }
-  );
-
-  // Full-width / wide custom width encroaching on right edge -> push content left
-  assert.deepEqual(
-    parser.computeOutlineLayout({
-      viewportWidth: 1440,
-      contentRight: 1360,
+      viewportWidth: 1920,
       outlineWidth: 240,
       isOpen: true,
       hasHeadings: true,
@@ -200,11 +186,21 @@ test('computeOutlineLayout picks hidden, collapsed, float, or push accurately', 
     { mode: 'push', pushPx: 264 }
   );
 
+  // Medium viewport with custom outline width pushes by outlineWidth + 24
+  assert.deepEqual(
+    parser.computeOutlineLayout({
+      viewportWidth: 1440,
+      outlineWidth: 280,
+      isOpen: true,
+      hasHeadings: true,
+    }),
+    { mode: 'push', pushPx: 304 }
+  );
+
   // Narrow viewport auto-collapses unless manually opened
   assert.deepEqual(
     parser.computeOutlineLayout({
       viewportWidth: 980,
-      contentRight: 920,
       outlineWidth: 240,
       isOpen: true,
       hasHeadings: true,
@@ -217,7 +213,6 @@ test('computeOutlineLayout picks hidden, collapsed, float, or push accurately', 
   assert.deepEqual(
     parser.computeOutlineLayout({
       viewportWidth: 980,
-      contentRight: 920,
       outlineWidth: 240,
       isOpen: true,
       hasHeadings: true,
