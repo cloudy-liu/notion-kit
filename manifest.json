@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "NotionKit",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "description": "Modular enhancement toolkit for Notion Web: sticky right-side outline, custom page width, and full diagrams.net double-click SVG editor.",
   "icons": {
     "16": "icons/icon16.png",
