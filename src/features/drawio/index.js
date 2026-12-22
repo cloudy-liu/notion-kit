@@ -16,6 +16,10 @@
   const PREWARM_DELAY_MS = 2500;
   const PILL_INSET_PX = 8;
   const PILL_TOOLBAR_GAP_PX = 6;
+  const TOOLBAR_RETRY_DELAY_MS = 80;
+  const TOOLBAR_MAX_RETRIES = 15;
+  const TOOLBAR_LOOKUP_INTERVAL_MS = 250;
+  const TOOLBAR_CLUSTER_GAP_PX = 24;
 
   function computeHoverPillPosition({
     imgRect,
@@ -310,6 +314,7 @@
       const matched = [];
       for (const el of candidates) {
         if (dom.isOwnUiNode(el) || el.contains(img)) continue;
+        if (el.getAttribute('aria-hidden') === 'true') continue;
         const r = el.getBoundingClientRect();
         if (r.width < 16 || r.height < 16 || r.width > 120 || r.height > 44) continue;
         if (r.top < imgRect.top - 40 || r.bottom > imgRect.top + 72) continue;
@@ -317,6 +322,7 @@
         try {
           const style = getComputedStyle(el);
           if (style.display === 'none' || style.visibility === 'hidden') continue;
+          if (parseFloat(style.opacity) === 0) continue;
         } catch {
           continue;
         }
@@ -347,14 +353,14 @@
         }
         if (containsAll) {
           const cr = cur.getBoundingClientRect();
-          if (
-            cr.height > 0 &&
-            cr.height <= 48 &&
-            cr.width >= maxRight - minLeft &&
-            cr.width < imgRect.width - 12
-          ) {
-            wrapperRect = cr;
-          } else if (wrapperRect) {
+          if (cr.height > 0 && cr.width > 0) {
+            if (
+              cr.height <= 48 &&
+              cr.width >= maxRight - minLeft &&
+              cr.width < imgRect.width - 12
+            ) {
+              wrapperRect = cr;
+            }
             break;
           }
         }
@@ -372,11 +378,38 @@
         };
       }
 
+      // Anchor to the rightmost tight cluster so unrelated controls far left cannot inflate the rect.
+      const sortedRects = matched.map((item) => item.rect).sort((a, b) => a.left - b.left);
+      const cluster = [];
+      let clusterLeft = Infinity;
+      for (let i = sortedRects.length - 1; i >= 0; i--) {
+        const r = sortedRects[i];
+        if (cluster.length === 0) {
+          cluster.push(r);
+          clusterLeft = r.left;
+        } else if (clusterLeft - r.right <= TOOLBAR_CLUSTER_GAP_PX) {
+          cluster.push(r);
+          if (r.left < clusterLeft) clusterLeft = r.left;
+        } else {
+          break;
+        }
+      }
+
       const pad = 4;
-      const left = minLeft - pad;
-      const top = minTop - pad;
-      const right = maxRight + pad;
-      const bottom = maxBottom + pad;
+      let left = Infinity;
+      let top = Infinity;
+      let right = -Infinity;
+      let bottom = -Infinity;
+      for (const r of cluster) {
+        if (r.left < left) left = r.left;
+        if (r.top < top) top = r.top;
+        if (r.right > right) right = r.right;
+        if (r.bottom > bottom) bottom = r.bottom;
+      }
+      left -= pad;
+      top -= pad;
+      right += pad;
+      bottom += pad;
       return { left, top, right, bottom, width: right - left, height: bottom - top };
     }
 
@@ -386,6 +419,9 @@
       let currentImg = null;
       let hideTimer = null;
       let repositionTimer = null;
+      let pillSize = null;
+      let toolbarLookup = null;
+      let retryCount = 0;
 
       function ensureMounted() {
         const frame = dom.findNotionFrame();
@@ -487,7 +523,45 @@
         }
       }
 
-      function positionFor(img, { allowDeferredRetry = true } = {}) {
+      function getPillSize() {
+        if (pillSize) return pillSize;
+        const pillRect = btn.getBoundingClientRect();
+        pillSize = {
+          width: pillRect.width || btn.offsetWidth || 64,
+          height: pillRect.height || btn.offsetHeight || 28,
+        };
+        return pillSize;
+      }
+
+      function getToolbarRect(img, imgRect, forceLookup) {
+        const rectKey = `${Math.round(imgRect.left)},${Math.round(imgRect.top)},${Math.round(imgRect.width)},${Math.round(imgRect.height)}`;
+        const now = Date.now();
+        const cached = toolbarLookup;
+        if (
+          !forceLookup &&
+          cached &&
+          cached.img === img &&
+          cached.rectKey === rectKey &&
+          (cached.rect || now - cached.at < TOOLBAR_LOOKUP_INTERVAL_MS)
+        ) {
+          return cached.rect;
+        }
+        const rect = findNativeToolbarRect(img, imgRect);
+        toolbarLookup = { img, rectKey, rect, at: now };
+        return rect;
+      }
+
+      function scheduleRepositionRetry(img) {
+        if (repositionTimer || retryCount >= TOOLBAR_MAX_RETRIES) return;
+        repositionTimer = setTimeout(() => {
+          repositionTimer = null;
+          if (currentImg !== img || !btn || btn.style.display === 'none') return;
+          retryCount += 1;
+          positionFor(img, { forceToolbarLookup: true });
+        }, TOOLBAR_RETRY_DELAY_MS);
+      }
+
+      function positionFor(img, { forceToolbarLookup = false } = {}) {
         if (!btn || !host || !img || !document.body.contains(img)) {
           hide();
           return;
@@ -516,31 +590,27 @@
           minTop = 52;
         }
 
-        btn.style.display = 'inline-flex';
-        const pillRect = btn.getBoundingClientRect();
-        const pillWidth = pillRect.width || btn.offsetWidth || 64;
-        const pillHeight = pillRect.height || btn.offsetHeight || 28;
-        const toolbarRect = findNativeToolbarRect(img, rect);
+        if (btn.style.display !== 'inline-flex') btn.style.display = 'inline-flex';
+        const size = getPillSize();
+        const toolbarRect = getToolbarRect(img, rect, forceToolbarLookup);
         const { left, top } = computeHoverPillPosition({
           imgRect: rect,
           boundsRect,
           minTop,
-          pillWidth,
-          pillHeight,
+          pillWidth: size.width,
+          pillHeight: size.height,
           toolbarRect,
         });
-        btn.style.left = `${left}px`;
-        btn.style.top = `${top}px`;
+        const leftPx = `${left}px`;
+        const topPx = `${top}px`;
+        if (btn.style.left !== leftPx) btn.style.left = leftPx;
+        if (btn.style.top !== topPx) btn.style.top = topPx;
 
         if (toolbarRect) {
           clearRepositionTimer();
-        } else if (allowDeferredRetry && !repositionTimer) {
-          repositionTimer = setTimeout(() => {
-            repositionTimer = null;
-            if (currentImg === img) {
-              positionFor(img, { allowDeferredRetry: false });
-            }
-          }, 80);
+          retryCount = 0;
+        } else {
+          scheduleRepositionRetry(img);
         }
       }
 
@@ -553,13 +623,24 @@
         }
         const changed = currentImg !== img;
         currentImg = img;
-        if (changed) clearRepositionTimer();
+        if (changed) {
+          clearRepositionTimer();
+          toolbarLookup = null;
+          retryCount = 0;
+        }
         positionFor(img);
       }
 
-      function isPointWithinCurrentImage(clientX, clientY) {
+      function isPointWithinCurrentImage(clientX, clientY, target) {
         if (!currentImg || !document.body.contains(currentImg)) return false;
         if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return false;
+        if (target && dom && typeof dom.isInsideOverlay === 'function' && dom.isInsideOverlay(target)) {
+          return false;
+        }
+        if (target && target.closest) {
+          const block = currentImg.closest('.notion-image-block, [data-block-id]');
+          if (block && !block.contains(target)) return false;
+        }
         const rect = currentImg.getBoundingClientRect();
         return (
           clientX >= rect.left - 4 &&
@@ -575,7 +656,7 @@
           clearTimeout(hideTimer);
           hideTimer = null;
         }
-        positionFor(currentImg, { allowDeferredRetry: false });
+        positionFor(currentImg);
       }
 
       function scheduleHide() {
@@ -589,6 +670,8 @@
           hideTimer = null;
         }
         clearRepositionTimer();
+        toolbarLookup = null;
+        retryCount = 0;
         currentImg = null;
         if (btn) btn.style.display = 'none';
       }
@@ -804,7 +887,7 @@
           if (img) {
             hoverPill.show(img);
             triggerPrewarmNow();
-          } else if (hoverPill.isPointWithinCurrentImage(x, y)) {
+          } else if (hoverPill.isPointWithinCurrentImage(x, y, target)) {
             hoverPill.keepVisible();
           } else {
             hoverPill.scheduleHide();
