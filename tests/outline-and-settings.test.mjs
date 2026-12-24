@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
+const domUtils = require('../src/core/dom-utils.js');
 const settingsLib = require('../src/core/settings.js');
 const parser = require('../src/features/outline/heading-parser.js');
 const outlineNav = require('../src/features/outline/navigation.js');
@@ -478,4 +480,15 @@ test('outline navigation retargetGlide preserves exact current scroll position w
   assert.equal(retargeted.goal, 1120);
   const evalNow = retargeted.from + (retargeted.goal - retargeted.from) * eased;
   assert.ok(Math.abs(evalNow - currentTop) < 1e-6);
+});
+
+test('measureNativeScrollbarWidth returns 0 without a DOM', () => {
+  assert.equal(domUtils.measureNativeScrollbarWidth(), 0);
+});
+
+test('outline declares resize hover and drag selectors and a stronger light hover color', () => {
+  const outlineSrc = readFileSync(new URL('../src/features/outline/index.js', import.meta.url), 'utf8');
+  assert.match(outlineSrc, /\.nk-outline\s+\.nk-resize-handle:hover::after/);
+  assert.match(outlineSrc, /\.nk-outline\s+\.nk-resize-handle\.is-dragging::after/);
+  assert.match(outlineSrc, /--resize-hover:\s*rgba\(55,\s*53,\s*47,\s*0\.42\)/);
 });

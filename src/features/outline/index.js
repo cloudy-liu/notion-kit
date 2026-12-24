@@ -34,7 +34,8 @@
       --bg-hover: rgba(55, 53, 47, 0.04);
       --bg-active: rgba(55, 53, 47, 0.085);
       --line: rgba(55, 53, 47, 0.09);
-      --resize-hover: rgba(55, 53, 47, 0.16);
+      --resize-hint: rgba(55, 53, 47, 0.14);
+      --resize-hover: rgba(55, 53, 47, 0.42);
       --input-bg: rgba(242, 241, 238, 0.72);
       --input-border: rgba(55, 53, 47, 0.12);
       --text-strong: #2f2d28;
@@ -67,7 +68,8 @@
       --bg-hover: rgba(255, 255, 255, 0.045);
       --bg-active: rgba(255, 255, 255, 0.1);
       --line: rgba(255, 255, 255, 0.09);
-      --resize-hover: rgba(255, 255, 255, 0.18);
+      --resize-hint: rgba(255, 255, 255, 0.16);
+      --resize-hover: rgba(255, 255, 255, 0.44);
       --input-bg: rgba(255, 255, 255, 0.055);
       --input-border: rgba(255, 255, 255, 0.12);
       --text-strong: rgba(255, 255, 255, 0.94);
@@ -89,24 +91,37 @@
       left: 0;
       top: 4px;
       bottom: 4px;
-      width: 5px;
+      width: 8px;
       cursor: col-resize;
       z-index: 2;
     }
     .nk-resize-handle::after {
       content: "";
       position: absolute;
-      left: 1px;
+      left: 2px;
       top: 0;
       bottom: 0;
       width: 1.5px;
-      border-radius: 1px;
+      border-radius: 999px;
       background: transparent;
-      transition: background 120ms ease;
+      transition: background 120ms ease, width 120ms ease;
     }
-    .nk-resize-handle:hover::after,
-    .nk-resize-handle.is-dragging::after {
+    .nk-outline:hover .nk-resize-handle::after {
+      background: var(--resize-hint);
+    }
+    .nk-outline .nk-resize-handle:hover::after {
+      width: 2px;
       background: var(--resize-hover);
+    }
+    /* Keep pointer events on the handle when crossing editors and embedded frames. */
+    .nk-resize-handle.is-dragging::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+    }
+    .nk-outline .nk-resize-handle.is-dragging::after {
+      width: 2.5px;
+      background: var(--focus-blue);
     }
     .nk-header {
       height: 28px;
@@ -200,7 +215,7 @@
       overflow-x: hidden;
       overscroll-behavior: contain;
       -webkit-overflow-scrolling: touch;
-      padding: 2px 4px 16px 6px;
+      padding: 2px 4px 16px 8px;
       scrollbar-width: thin;
       scrollbar-color: var(--scroll-thumb) transparent;
     }
@@ -396,6 +411,8 @@
     let mountedBlocks = null;
     let landedTop = null;
     let isPointerOverPanel = false;
+    let hasClassicScrollbar = null;
+    let finishResize = null;
     let fetchGen = 0;
     let apiState = {
       pageId: null,
@@ -962,14 +979,28 @@
       }
     }
 
-    function updateLayout() {
+    function applyLayout({ mode, pushPx }) {
       const docEl = document.documentElement;
-      if (!config.enabled) {
-        panel.classList.remove('is-visible');
-        tabBtn.classList.remove('is-visible');
-        docEl.classList.remove('nk-outline-push');
+      const hasOutline = mode !== 'hidden';
+      const pushed = mode === 'push';
+      if (!pushed) finishResize?.();
+      if (hasOutline) hasClassicScrollbar ??= dom.measureNativeScrollbarWidth() > 0;
+      docEl.classList.toggle('nk-classic-scrollbar', hasOutline && hasClassicScrollbar);
+      panel.classList.toggle('is-visible', pushed);
+      tabBtn.classList.toggle('is-visible', mode === 'collapsed');
+      docEl.classList.toggle('nk-outline-push', pushed);
+      if (pushed) {
+        docEl.style.setProperty('--nk-outline-push', `${pushPx}px`);
+      } else {
         docEl.style.removeProperty('--nk-outline-push');
-        restoreNativeToc();
+      }
+      syncNativeTocVisibility(hasOutline);
+    }
+
+    function updateLayout() {
+      if (!config.enabled) {
+        hasClassicScrollbar = null;
+        applyLayout({ mode: 'hidden' });
         return;
       }
 
@@ -991,30 +1022,7 @@
         manualOverride,
       });
 
-      if (layout.mode === 'hidden') {
-        panel.classList.remove('is-visible');
-        tabBtn.classList.remove('is-visible');
-        docEl.classList.remove('nk-outline-push');
-        docEl.style.removeProperty('--nk-outline-push');
-        restoreNativeToc();
-      } else if (layout.mode === 'collapsed') {
-        panel.classList.remove('is-visible');
-        tabBtn.classList.add('is-visible');
-        docEl.classList.remove('nk-outline-push');
-        docEl.style.removeProperty('--nk-outline-push');
-        syncNativeTocVisibility(true);
-      } else {
-        tabBtn.classList.remove('is-visible');
-        panel.classList.add('is-visible');
-        if (layout.mode === 'push') {
-          docEl.style.setProperty('--nk-outline-push', `${layout.pushPx}px`);
-          docEl.classList.add('nk-outline-push');
-        } else {
-          docEl.classList.remove('nk-outline-push');
-          docEl.style.removeProperty('--nk-outline-push');
-        }
-        syncNativeTocVisibility(true);
-      }
+      applyLayout(layout);
     }
 
     const navigation = root.NotionKitOutlineNavigation.create({
@@ -1310,26 +1318,35 @@
 
     // Drag left edge to resize outline width
     resizeHandle.addEventListener('mousedown', (evt) => {
+      if (evt.button !== 0 || finishResize) return;
       evt.preventDefault();
-      resizeHandle.classList.add('is-dragging');
       const startX = evt.clientX;
       const startW = config.width;
+      const dragController = new AbortController();
+      const { signal } = dragController;
+      resizeHandle.classList.add('is-dragging');
+      document.documentElement.classList.add('nk-outline-resizing');
+
+      finishResize = () => {
+        dragController.abort();
+        finishResize = null;
+        resizeHandle.classList.remove('is-dragging');
+        document.documentElement.classList.remove('nk-outline-resizing');
+        if (config.enabled && typeof onWidthPersist === 'function') onWidthPersist(config.width);
+      };
 
       const onMove = (moveEvt) => {
+        if (!(moveEvt.buttons & 1)) return finishResize();
         const delta = startX - moveEvt.clientX;
         config.width = Math.min(380, Math.max(180, Math.round(startW + delta)));
         updateLayout();
       };
-      const onUp = () => {
-        resizeHandle.classList.remove('is-dragging');
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
-        if (typeof onWidthPersist === 'function') {
-          onWidthPersist(config.width);
-        }
+      const onUp = (upEvt) => {
+        if (upEvt.button === 0) finishResize();
       };
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
+      window.addEventListener('mousemove', onMove, { capture: true, signal });
+      window.addEventListener('mouseup', onUp, { capture: true, signal });
+      window.addEventListener('blur', finishResize, { signal });
     });
 
     // Shortcut: Alt+Shift+O toggles outline
@@ -1346,7 +1363,14 @@
     );
 
     window.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', () => scheduleRefresh(100), { passive: true });
+    window.addEventListener(
+      'resize',
+      () => {
+        hasClassicScrollbar = null;
+        scheduleRefresh(100);
+      },
+      { passive: true }
+    );
 
     dom.observeNotionTheme(applyTheme);
     dom.observeNotionRoute(() => {

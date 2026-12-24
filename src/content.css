@@ -56,6 +56,51 @@ html.nk-outline-push .notion-frame .notion-scroller.vertical:has(.notion-page-co
   box-sizing: border-box !important;
 }
 
+/* Keep the reading area centered even when the enabled Outline is collapsed. */
+html.nk-classic-scrollbar .notion-frame .notion-scroller.vertical:has(.notion-page-content):not(.notion-peek-renderer .notion-scroller.vertical) {
+  scrollbar-gutter: stable both-edges !important;
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;
+
+  &::-webkit-scrollbar {
+    display: block !important;
+    background: transparent !important;
+    width: 6px !important;
+    height: 6px !important;
+  }
+
+  &::-webkit-scrollbar-track,
+  &::-webkit-scrollbar-corner {
+    background: transparent !important;
+  }
+
+  &::-webkit-scrollbar-button {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--nk-scroll-thumb, rgba(55, 53, 47, 0.16)) !important;
+    border-radius: 999px !important;
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--nk-scroll-thumb-hover, rgba(55, 53, 47, 0.34)) !important;
+  }
+}
+
+html.nk-classic-scrollbar :is(.notion-dark-theme, body.dark) {
+  --nk-scroll-thumb: rgba(255, 255, 255, 0.18);
+  --nk-scroll-thumb-hover: rgba(255, 255, 255, 0.36);
+}
+
+html.nk-outline-resizing,
+html.nk-outline-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
 /* Keep Simple Tables aligned flush with headings/body under custom page width & Outline push
    (neutralizes Notion's full-bleed horizontal scroller negative-margin drift while preserving
    the -7px left row handle and right "+" column button). */

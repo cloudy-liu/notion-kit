@@ -87,6 +87,26 @@
     return !findPageContent();
   }
 
+  /**
+   * Measure the OS/browser native classic scrollbar gutter width (0 on overlay scrollbars like macOS,
+   * ~15–17px on Windows/Linux classic scrollbars). Appends to documentElement to avoid triggering body observers.
+   */
+  function measureNativeScrollbarWidth() {
+    if (typeof document === 'undefined' || !document.documentElement) return 0;
+    // Keep page-wide ::-webkit-scrollbar rules out of the native measurement.
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;top:-9999px;visibility:hidden;pointer-events:none;';
+    const probe = document.createElement('div');
+    probe.style.cssText = 'width:100px;height:100px;overflow:scroll;scrollbar-width:auto;';
+    host.attachShadow({ mode: 'closed' }).appendChild(probe);
+    document.documentElement.appendChild(host);
+    try {
+      return Math.max(0, probe.offsetWidth - probe.clientWidth);
+    } finally {
+      host.remove();
+    }
+  }
+
   function observeNotionTheme(onChange) {
     let lastDark = isNotionDarkTheme();
     onChange(lastDark);
@@ -141,6 +161,7 @@
     findNotionScroller,
     findPageContent,
     isFullPageDatabase,
+    measureNativeScrollbarWidth,
     observeNotionTheme,
     observeNotionRoute,
   };
