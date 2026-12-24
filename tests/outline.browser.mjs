@@ -34,7 +34,7 @@ async function setup(page, mode) {
       if (mode === 'tall') size = i === 31 ? 8000 : 45;
       if (mode === 'up') size = i % 8 === 0 ? 600 : 52;
       if (mode === 'near') size = 40;
-      const heading = mode === 'stale' ? i === 0 || i === 100 : i % 20 === 0;
+      const heading = mode !== 'empty' && (mode === 'stale' ? i === 0 || i === 100 : i % 20 === 0);
       block[root].content.push(id);
       block[id] = { id, type: heading ? 'header' : 'text', properties: { title: [['B' + i]] } };
       height += size;
@@ -81,13 +81,142 @@ async function setup(page, mode) {
     };
   }, mode);
   for (const path of scripts) await page.addScriptTag({ path });
-  await page.evaluate(() => { window.feature = NotionKitOutlineFeature.create({}); });
+  await page.evaluate(() => {
+    fixture.savedWidths = [];
+    window.feature = NotionKitOutlineFeature.create({}, {
+      onWidthPersist: (width) => fixture.savedWidths.push(width),
+    });
+  });
+  if (mode === 'empty') {
+    await page.waitForSelector('#notion-kit-outline-root', { state: 'attached' });
+    return;
+  }
   await page.waitForFunction(() => fixture.button(100), null, { timeout: 2500 });
   if (mode === 'stale') {
     await page.evaluate(() => fixture.unmount());
     await page.waitForTimeout(300);
   }
 }
+
+test('native scrollbars stay isolated from page CSS and center the open and collapsed layouts', async (t) => {
+  // Playwright hides scrollbars by default, masking the classic gutter on Windows.
+  const browser = await chromium.launch({
+    executablePath: process.env.CHROME_PATH,
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+  });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1500, height: 800 } });
+  await setup(page, 'mounted');
+  const nativeWidth = await page.evaluate(() => NotionKitDom.measureNativeScrollbarWidth());
+  await page.addStyleTag({ content: `
+    ::-webkit-scrollbar { display: none; width: 37px; background: red }
+    .notion-page-content { margin: 0 auto }
+  ` });
+  assert.equal(await page.evaluate(() => NotionKitDom.measureNativeScrollbarWidth()), nativeWidth);
+
+  for (const open of [true, false]) {
+    if (!open) {
+      await page.evaluate(() => {
+        feature.handleMessage({ type: 'nk:toggleOutline' });
+        document.body.classList.add('dark');
+      });
+    }
+    const layout = await page.evaluate(() => {
+      const { scroller } = fixture;
+      const rect = scroller.getBoundingClientRect();
+      const content = scroller.firstElementChild.getBoundingClientRect();
+      return {
+        pushed: document.documentElement.classList.contains('nk-outline-push'),
+        classic: document.documentElement.classList.contains('nk-classic-scrollbar'),
+        gutter: getComputedStyle(scroller).scrollbarGutter,
+        background: getComputedStyle(scroller, '::-webkit-scrollbar').backgroundColor,
+        thumb: getComputedStyle(scroller, '::-webkit-scrollbar-thumb').backgroundColor,
+        reserved: scroller.offsetWidth - scroller.clientWidth,
+        drift: content.left + content.width / 2 - rect.left - rect.width / 2,
+      };
+    });
+    assert.equal(layout.pushed, open);
+    assert.equal(layout.classic, nativeWidth > 0);
+    if (nativeWidth > 0) {
+      assert.equal(layout.gutter, 'stable both-edges');
+      assert.equal(layout.background, 'rgba(0, 0, 0, 0)');
+      assert.equal(layout.thumb, open ? 'rgba(55, 53, 47, 0.16)' : 'rgba(255, 255, 255, 0.18)');
+      assert.equal(layout.reserved, 12);
+      assert.equal(layout.drift, 0);
+    } else {
+      assert.equal(layout.gutter, 'auto');
+    }
+  }
+  await page.evaluate(() => feature.updateSettings({ enabled: false }));
+  assert.equal(await page.evaluate(() => getComputedStyle(fixture.scroller).scrollbarGutter), 'auto');
+
+  const empty = await browser.newPage();
+  await setup(empty, 'empty');
+  assert.equal(await empty.evaluate(() => getComputedStyle(fixture.scroller).scrollbarGutter), 'auto');
+});
+
+test('outline scrollbar and resize interactions in Chrome', async (t) => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
+  t.after(() => browser.close());
+
+  await t.test('rechecks native scrollbars on resize and clears styles for overlay scrollbars', async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await setup(page, 'mounted');
+    await page.evaluate(() => {
+      NotionKitDom.measureNativeScrollbarWidth = () => 17;
+      window.dispatchEvent(new Event('resize'));
+    });
+    await page.waitForSelector('html.nk-classic-scrollbar');
+    await page.evaluate(() => {
+      NotionKitDom.measureNativeScrollbarWidth = () => 0;
+      window.dispatchEvent(new Event('resize'));
+    });
+    await page.waitForSelector('html:not(.nk-classic-scrollbar)');
+    assert.equal(await page.evaluate(() => getComputedStyle(fixture.scroller).scrollbarGutter), 'auto');
+  });
+
+  await t.test('resize ignores secondary buttons and restores page styles on release and blur', async (t) => {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    await setup(page, 'mounted');
+    await page.addStyleTag({ content: '.notion-page-content { cursor: text; user-select: text }' });
+    const handle = page.locator('.nk-resize-handle');
+    const styles = () => page.evaluate(() => {
+      const { cursor, userSelect } = getComputedStyle(fixture.scroller.firstElementChild);
+      return [cursor, userSelect];
+    });
+    await handle.hover();
+    await page.mouse.down({ button: 'right' });
+    assert.deepEqual(await styles(), ['text', 'text']);
+    await page.mouse.up({ button: 'right' });
+
+    const { x, y } = await handle.boundingBox();
+    await page.mouse.move(x + 2, y + 8);
+    await page.mouse.down();
+    await page.mouse.click(x + 2, y + 8, { button: 'right' });
+    await page.mouse.move(x - 38, y + 8);
+    assert.deepEqual(await styles(), ['col-resize', 'none']);
+    await page.mouse.up();
+    assert.deepEqual(await styles(), ['text', 'text']);
+    assert.deepEqual(await page.evaluate(() => fixture.savedWidths), [280]);
+
+    await handle.hover();
+    await page.mouse.down();
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.mouse.up();
+    assert.deepEqual(await styles(), ['text', 'text']);
+    assert.deepEqual(await page.evaluate(() => fixture.savedWidths), [280, 280]);
+
+    await handle.hover();
+    await page.mouse.down();
+    await page.mouse.move(x - 80, y + 8);
+    await page.evaluate(() => feature.updateSettings({ enabled: false }));
+    await page.mouse.up();
+    assert.deepEqual(await styles(), ['text', 'text']);
+    assert.deepEqual(await page.evaluate(() => fixture.savedWidths), [280, 280]);
+  });
+});
 
 test('outline navigation in Chrome', async (t) => {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });

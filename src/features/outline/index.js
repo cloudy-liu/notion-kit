@@ -113,6 +113,12 @@
       width: 2px;
       background: var(--resize-hover);
     }
+    /* Keep pointer events on the handle when crossing editors and embedded frames. */
+    .nk-resize-handle.is-dragging::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+    }
     .nk-outline .nk-resize-handle.is-dragging::after {
       width: 2.5px;
       background: var(--focus-blue);
@@ -406,6 +412,7 @@
     let landedTop = null;
     let isPointerOverPanel = false;
     let hasClassicScrollbar = null;
+    let finishResize = null;
     let fetchGen = 0;
     let apiState = {
       pageId: null,
@@ -972,29 +979,31 @@
       }
     }
 
-    function syncScrollbarClass(forceProbe = false) {
-      if (forceProbe || hasClassicScrollbar === null) {
-        const measure = dom && typeof dom.measureNativeScrollbarWidth === 'function'
-          ? dom.measureNativeScrollbarWidth
-          : null;
-        hasClassicScrollbar = measure ? measure() > 0 : false;
+    function applyLayout({ mode, pushPx }) {
+      const docEl = document.documentElement;
+      const hasOutline = mode !== 'hidden';
+      const pushed = mode === 'push';
+      if (!pushed) finishResize?.();
+      if (hasOutline) hasClassicScrollbar ??= dom.measureNativeScrollbarWidth() > 0;
+      docEl.classList.toggle('nk-classic-scrollbar', hasOutline && hasClassicScrollbar);
+      panel.classList.toggle('is-visible', pushed);
+      tabBtn.classList.toggle('is-visible', mode === 'collapsed');
+      docEl.classList.toggle('nk-outline-push', pushed);
+      if (pushed) {
+        docEl.style.setProperty('--nk-outline-push', `${pushPx}px`);
+      } else {
+        docEl.style.removeProperty('--nk-outline-push');
       }
-      document.documentElement.classList.toggle('nk-classic-scrollbar', Boolean(hasClassicScrollbar));
+      syncNativeTocVisibility(hasOutline);
     }
 
     function updateLayout() {
-      const docEl = document.documentElement;
       if (!config.enabled) {
-        panel.classList.remove('is-visible');
-        tabBtn.classList.remove('is-visible');
-        docEl.classList.remove('nk-outline-push');
-        docEl.classList.remove('nk-classic-scrollbar');
-        docEl.style.removeProperty('--nk-outline-push');
-        restoreNativeToc();
+        hasClassicScrollbar = null;
+        applyLayout({ mode: 'hidden' });
         return;
       }
 
-      syncScrollbarClass(false);
       ensureMounted();
       panel.style.width = `${config.width}px`;
 
@@ -1013,30 +1022,7 @@
         manualOverride,
       });
 
-      if (layout.mode === 'hidden') {
-        panel.classList.remove('is-visible');
-        tabBtn.classList.remove('is-visible');
-        docEl.classList.remove('nk-outline-push');
-        docEl.style.removeProperty('--nk-outline-push');
-        restoreNativeToc();
-      } else if (layout.mode === 'collapsed') {
-        panel.classList.remove('is-visible');
-        tabBtn.classList.add('is-visible');
-        docEl.classList.remove('nk-outline-push');
-        docEl.style.removeProperty('--nk-outline-push');
-        syncNativeTocVisibility(true);
-      } else {
-        tabBtn.classList.remove('is-visible');
-        panel.classList.add('is-visible');
-        if (layout.mode === 'push') {
-          docEl.style.setProperty('--nk-outline-push', `${layout.pushPx}px`);
-          docEl.classList.add('nk-outline-push');
-        } else {
-          docEl.classList.remove('nk-outline-push');
-          docEl.style.removeProperty('--nk-outline-push');
-        }
-        syncNativeTocVisibility(true);
-      }
+      applyLayout(layout);
     }
 
     const navigation = root.NotionKitOutlineNavigation.create({
@@ -1332,38 +1318,35 @@
 
     // Drag left edge to resize outline width
     resizeHandle.addEventListener('mousedown', (evt) => {
+      if (evt.button !== 0 || finishResize) return;
       evt.preventDefault();
-      resizeHandle.classList.add('is-dragging');
-      const docEl = document.documentElement;
-      const prevCursor = docEl.style.cursor;
-      const prevUserSelect = docEl.style.userSelect;
-      docEl.style.cursor = 'col-resize';
-      docEl.style.userSelect = 'none';
       const startX = evt.clientX;
       const startW = config.width;
-      let finished = false;
+      const dragController = new AbortController();
+      const { signal } = dragController;
+      resizeHandle.classList.add('is-dragging');
+      document.documentElement.classList.add('nk-outline-resizing');
+
+      finishResize = () => {
+        dragController.abort();
+        finishResize = null;
+        resizeHandle.classList.remove('is-dragging');
+        document.documentElement.classList.remove('nk-outline-resizing');
+        if (config.enabled && typeof onWidthPersist === 'function') onWidthPersist(config.width);
+      };
 
       const onMove = (moveEvt) => {
+        if (!(moveEvt.buttons & 1)) return finishResize();
         const delta = startX - moveEvt.clientX;
         config.width = Math.min(380, Math.max(180, Math.round(startW + delta)));
         updateLayout();
       };
-      const onUp = () => {
-        if (finished) return;
-        finished = true;
-        resizeHandle.classList.remove('is-dragging');
-        docEl.style.cursor = prevCursor;
-        docEl.style.userSelect = prevUserSelect;
-        window.removeEventListener('mousemove', onMove);
-        window.removeEventListener('mouseup', onUp);
-        window.removeEventListener('blur', onUp);
-        if (typeof onWidthPersist === 'function') {
-          onWidthPersist(config.width);
-        }
+      const onUp = (upEvt) => {
+        if (upEvt.button === 0) finishResize();
       };
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
-      window.addEventListener('blur', onUp);
+      window.addEventListener('mousemove', onMove, { capture: true, signal });
+      window.addEventListener('mouseup', onUp, { capture: true, signal });
+      window.addEventListener('blur', finishResize, { signal });
     });
 
     // Shortcut: Alt+Shift+O toggles outline

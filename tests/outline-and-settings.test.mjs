@@ -482,54 +482,11 @@ test('outline navigation retargetGlide preserves exact current scroll position w
   assert.ok(Math.abs(evalNow - currentTop) < 1e-6);
 });
 
-test('measureNativeScrollbarWidth returns 0 without DOM and measures classic vs overlay scrollbars accurately', () => {
+test('measureNativeScrollbarWidth returns 0 without a DOM', () => {
   assert.equal(domUtils.measureNativeScrollbarWidth(), 0);
-
-  const origDocument = globalThis.document;
-  try {
-    for (const [offsetWidth, clientWidth, expected] of [
-      [100, 100, 0],
-      [100, 85, 15],
-      [100, 83, 17],
-      [100, 104, 0],
-    ]) {
-      let appended = false;
-      let removed = false;
-      globalThis.document = {
-        documentElement: {
-          appendChild(el) {
-            appended = true;
-            el.offsetWidth = offsetWidth;
-            el.clientWidth = clientWidth;
-          },
-        },
-        createElement() {
-          return {
-            style: {},
-            offsetWidth: 0,
-            clientWidth: 0,
-            remove() {
-              removed = true;
-            },
-          };
-        },
-      };
-      assert.equal(domUtils.measureNativeScrollbarWidth(), expected);
-      assert.equal(appended, true);
-      assert.equal(removed, true);
-    }
-  } finally {
-    if (origDocument === undefined) delete globalThis.document;
-    else globalThis.document = origDocument;
-  }
 });
 
-test('Windows classic scrollbar push styles use symmetric gutters and outline resize handle has high-contrast hover/drag states', () => {
-  const css = readFileSync(new URL('../src/content.css', import.meta.url), 'utf8');
-  assert.match(css, /html\.nk-classic-scrollbar\.nk-outline-push[\s\S]*?scrollbar-gutter:\s*stable both-edges\s*!important/);
-  assert.match(css, /html\.nk-classic-scrollbar\.nk-outline-push[\s\S]*?::-webkit-scrollbar\s*\{[\s\S]*?width:\s*6px\s*!important/);
-  assert.match(css, /html\.nk-classic-scrollbar\.nk-outline-push[\s\S]*?::-webkit-scrollbar-button\s*\{[\s\S]*?display:\s*none\s*!important/);
-
+test('outline declares resize hover and drag selectors and a stronger light hover color', () => {
   const outlineSrc = readFileSync(new URL('../src/features/outline/index.js', import.meta.url), 'utf8');
   assert.match(outlineSrc, /\.nk-outline\s+\.nk-resize-handle:hover::after/);
   assert.match(outlineSrc, /\.nk-outline\s+\.nk-resize-handle\.is-dragging::after/);
